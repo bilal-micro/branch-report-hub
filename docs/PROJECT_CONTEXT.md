@@ -1,0 +1,172 @@
+# Project Context Pack — WaterCompanySharedFolder
+
+> Verified against `main` @ `1f6b653dd06071f72bda993d6f0d8dc06994cdfd` (2026-12-27). All paths are relative to `/home/belal/File-Sharing` unless noted. Secrets are redacted throughout.
+
+## 1. Executive Overview
+
+**What it is:** `WaterCompanySharedFolder` is a Windows desktop application (C# / WPF, .NET Framework 4.8) used by a regional water utility to exchange monthly Excel (`.xlsx`) reports between branch labs and headquarters. It has **no custom backend**; all persistence and Google Workspace operations run directly from the desktop client.
+
+**Target users**
+
+| Persona | Capabilities in the app |
+| --- | --- |
+| Branch lab user | Sign in with a lab account, upload the current month's `.xlsx` workbook, download a report from the Desktop download flow |
+| Admin / HQ user | Everything a lab can do, plus create lab accounts and send a finalized workbook to a recipient's Google Drive and Gmail |
+
+**Primary capabilities**
+
+1. **Authentication & role gating** — hardcoded `Admin` literal or Firebase lab account lookup; `MainWindow` hides admin-only buttons for lab users.
+2. **Account provisioning** — admin creates lab accounts persisted to Firebase Realtime Database (`Accounts/` and `Labs/`).
+3. **Monthly report upload** — file picker → Firebase Storage `Reports/{LabLocation}:{year}-{month}.xlsx`, with a progress handler that shows `"done"` at 100%.
+4. **Report download** — `Admin` downloads every lab's report for a chosen date to the Desktop; lab users attempt a single-file download.
+5. **Master distribution** — upload a workbook to Google Drive v3, grant the recipient `writer` permission, and email the Drive link via Gmail v1.
+
+## 2. Tech Stack & Runtime Topology
+
+| Concern | Implementation | Evidence |
+| --- | --- | --- |
+| Language / runtime | C#, .NET Framework 4.8, `WinExe` | `WaterCompanySharedFolder/WaterCompanySharedFolder.csproj:8,11`; `App.config` |
+| UI framework | WPF windows + shared `Application.Resources` styles | `App.xaml:6-40`, `*.xaml` |
+| Solution | Visual Studio 17.2 solution, single project `WaterCompanySharedFolder` | `WaterCompanySharedFolder.sln` |
+| Realtime database | `FireSharp` 2.0.4 (`FirebaseConfig`, `FirebaseClient`) | `WaterCompanySharedFolder/packages.config`; `PushData/PushData.cs`, `Download/getDataAccounts.cs` |
+| Object storage | `FirebaseStorage.net` 1.0.3 (`FirebaseStorage`, `PutAsync`, `GetDownloadUrlAsync`) | `packages.config`; `PushData/UploadFile.cs`, `Download/getFiles.cs` |
+| Google Drive | `Google.Apis.Drive.v3` 1.57.0.2746 + `Google.Apis.Auth` 1.57.0 | `packages.config`; `GoogleApi/UploadFileDrive.cs` |
+| Gmail | `Google.Apis.Gmail.v1` 1.57.0.2650 | `packages.config`; `GoogleApi/SendEmail.cs` |
+| JSON | `Newtonsoft.Json` 13.0.1 (binding redirect in `App.config`) | `packages.config`; `App.config` |
+| Tests / CI | None present | repository tree |
+
+**Runtime topology:** single-process WPF desktop client. There are **no listening ports or servers**. Outbound HTTPS calls go to Firebase Realtime Database, Firebase Storage, Google Drive, and Gmail. OAuth tokens are cached locally on disk (`FileDataStore`), and downloaded reports are written to the Windows Desktop.
+
+**Startup chain:** `App.xaml` (`StartupUri="UserEnter.xaml"`) → `UserEnter.xaml.cs:signIn` → `new MainWindow(role)` → navigation handlers open feature windows.
+
+**Configuration:** no `.env` loader exists; there are **zero** `Environment.GetEnvironmentVariable` / `ConfigurationManager.AppSettings` reads. Firebase values are inline string literals and Google credentials are read from `./APIDrive.json` / `./APIGmail.json` relative to the process working directory. `.env.example` at the repo root is a future-migration template only.
+
+## 3. Repository & Module Map
+
+```text
+WaterCompanySharedFolder.sln
+WaterCompanySharedFolder/
+├── App.xaml(.cs)                    # StartupUri, shared styles, (unwired) exception handler
+├── UserEnter.xaml(.cs)              # Sign-in window and role resolution
+├── MainWindow.xaml(.cs)             # Role-gated shell and navigation handlers
+├── addData.xaml(.cs)                # File picker → UploadFile
+├── AddUser.xaml(.cs)                # Admin account creation + account list refresh
+├── selectDate.xaml(.cs)             # Date picker → getFiles.GET
+├── SendFileToMaster.xaml(.cs)       # Orchestrates Drive upload → link → Gmail send
+├── PushData/
+│   ├── Account.cs                   # { Name, Password } model
+│   ├── PushData.cs                  # Writes Accounts/{name} and Labs/{name}
+│   └── UploadFile.cs                # Streams workbook to Firebase Storage
+├── Download/
+│   ├── getDataAccounts.cs           # Lists Labs/ and reads Accounts/{lab}
+│   └── getFiles.cs                  # Admin batch / lab single-file download
+├── GoogleApi/
+│   ├── UploadFileDrive.cs           # Drive v3 upload, writer permission, list helper
+│   └── SendEmail.cs                 # Gmail v1 raw Base64Url message
+├── Properties/                      # AssemblyInfo, resources, settings
+├── image/logo_water_luxor.*         # Branding assets
+├── packages.config                  # NuGet dependency versions
+├── APIDrive.json / APIGmail.json    # Committed OAuth client JSONs (redacted in docs)
+├── APIGmial.json                    # Unreferenced typo duplicate (same bytes)
+├── Image1.png                       # Unreferenced resource
+└── WaterCompanySharedFolder.csproj  # net48, WinExe, signing settings
+```
+
+Full symbol and layer inventory: [`context/01_architecture_and_modules.md`](context/01_architecture_and_modules.md).
+
+## 4. Data Models & State Persistence
+
+| Store | Key / Path | Shape | Written by | Read by |
+| --- | --- | --- | --- | --- |
+| Firebase RTDB | `Accounts/{Name}` | `{ "Name": string, "Password": string }` (plaintext) | `PushData.Upload` (`PushData.cs:34`) | `getDataAccounts.getAccountData` / `GetAccounts` |
+| Firebase RTDB | `Labs/{Name}` | empty string `""` | `PushData.Upload` (`PushData.cs:35`) | `getDataAccounts.Get` (`getDataAccounts.cs:30`) |
+| Firebase Storage | `Reports/{LabLocation}:{year}-{month}.xlsx` | workbook bytes | `UploadFile.Upload` (`UploadFile.cs:37-39`) | Admin branch of `getFiles.GET` (`getFiles.cs:34`) |
+| Firebase Storage | `Reports/{User}.xlsx` | expected workbook bytes (never written by the upload path) | — | Lab branch of `getFiles.GET` (`getFiles.cs:60`) |
+| Local filesystem | `%USERPROFILE%\Desktop\{Lab}.xlsx` (admin) | downloaded workbook | `getFiles.GET` (`getFiles.cs:37`) | user |
+| Local filesystem | `{Desktop}{User}.xlsx` (lab; note missing `\`) | downloaded workbook | `getFiles.GET` (`getFiles.cs:63`) | user |
+| Local OAuth cache | `{Personal}\.credentials\drive-dotnet-quickstart.json` | Google `FileDataStore` token | `UploadFileDrive.GetCredentials` | Drive client |
+| Local OAuth cache | `{Personal}\.credentials\gmail-dotnet-quickstart.json` | Google `FileDataStore` token | `SendEmail.Send` | Gmail client |
+
+**Key invariants / pitfalls**
+
+- Upload filename month is **not zero-padded** (`DateTime.Today.Month`), while the admin download uses the date string's month segment (`date.Split('/')` → `arr[0]` month, `arr[2]` year, expecting `MM/DD/YYYY` from the `DatePicker`).
+- Lab download requests `Reports/{User}.xlsx`, which does not match the upload key format; fixing this path is a core extension point.
+- Passwords are stored and displayed in plaintext (`Account.cs:11-12`, `AddUser.xaml.cs:38`); the admin credential is a literal comparison in `UserEnter.xaml.cs:33`.
+
+Detailed traces and parsing behavior: [`context/02_flows_and_data.md`](context/02_flows_and_data.md).
+
+## 5. External Contracts & UI Surface
+
+### External API calls
+
+| Operation | Code | Inputs | Result / handling |
+| --- | --- | --- | --- |
+| RTDB `Set("Accounts/"+name, account)` + `Set("Labs/"+name, "")` | `PushData.Upload` (`PushData.cs:32-36`) | `user`, `pass` from `AddUser`; `AuthSecret` + `BasePath` literals | synchronous write; catch shows `"Check Your Internt Connection ...."` |
+| RTDB `Get("Labs/")` | `getDataAccounts.Get` (`getDataAccounts.cs:30-36`) | none | raw JSON body parsed by string replacement, split on `:`; catch shows connectivity message |
+| RTDB `Get("Accounts/{lab}")` | `getDataAccounts.getAccountData` / `GetAccounts` (`getDataAccounts.cs:55-56,79-80`) | lab name | deserialized `Account`; catch shows connectivity message |
+| Storage `Child("Reports").Child(...).PutAsync(stream, token)` | `UploadFile.Upload` (`UploadFile.cs:31-39`) | local file path, `LabLocation`, current year/month | `ProgressChanged` at 100% shows `"done"` once via static `state`; empty catch |
+| Storage `Child($"Reports/{lab}:{year}-{month}.xlsx").GetDownloadUrlAsync()` + `WebClient.DownloadFileTaskAsync` | `getFiles.GET` admin branch (`getFiles.cs:33-39`) | lab list from RTDB, date segments | saves to Desktop, per-lab success dialog; `404` → `"{Lab} Not Found"`, else `"Check Internet Connection"` |
+| Storage `Child($"Reports/{User}.xlsx").GetDownloadUrlAsync()` + download | `getFiles.GET` lab branch (`getFiles.cs:59-64`) | `User`, date | saves to `{Desktop}{User}.xlsx`; `404` → `"{User} Not Found"` |
+| Drive `Files.Create(...).Upload()` | `UploadFileDrive.UploadBasicImage` (`UploadFileDrive.cs:68-78`) | local path; MimeType `document/xlsx` | returns uploaded file id |
+| Drive `Permissions.Create({email, type=user, role=writer})` | `UploadFileDrive.UploadBasicImage` (`UploadFileDrive.cs:80-87`) | recipient email | `SendNotificationEmail = false`; execute |
+| Drive `Files.List()` loop | `UploadFileDrive.ListFiles` (`UploadFileDrive.cs:44-64`) | `PageSize=1`, `Q="mimeType='document/xlsx'"` | result not used by caller; shows `"No File Found"` if empty |
+| Gmail `Users.Messages.Send(msg, "me").Execute()` | `SendEmail.Send` (`SendEmail.cs:36-41`) | raw message `To`, `Subject`, HTML body `<h1>{DriveLink}</h1>`, Base64Url encoded | synchronous send; exceptions bubble to `SendFileToMaster` catch |
+
+### UI windows & handlers
+
+| Window | Control / handler | Behavior |
+| --- | --- | --- |
+| `UserEnter.xaml(.cs)` | `signIn` | Validates non-empty fields; `Admin` literal branch; otherwise loops `Labs` → `getAccountData` → `MainWindow(name)` |
+| `MainWindow.xaml(.cs)` | constructor `MainWindow(string User)` | Collapses `CreateUserBtn`, `SendFileToMasterBtn` when `User != "Admin"` |
+| `MainWindow.xaml(.cs)` | `enterData`, `CreateUser`, `Download`, `SendFile` | Opens `addData(User)`, `AddUser`, `selectDate(User)`, `SendFileToMaster` |
+| `addData.xaml(.cs)` | `OpenFileDialog`, `PushData` | Picks `.xlsx`, calls `new UploadFile(path, User).Upload()` |
+| `AddUser.xaml(.cs)` | `Refresh`, `CreateNew` | Lists `Name + "      " + Password`; creates account via `PushData.Upload` |
+| `selectDate.xaml(.cs)` | `Button_Click` | `new getFiles("C:/").GET(User, datePicker.Text)` (not awaited; ctor arg unused) |
+| `SendFileToMaster.xaml(.cs)` | `OpenFileDialog`, `SendEmail` | Requires path/email/subject; Drive upload → link → Gmail → `"Done"`; catch shows `ex.Message` |
+
+## 6. Core Execution Flows (summary)
+
+1. **Sign-in & role gate** — `UserEnter.signIn` (`UserEnter.xaml.cs:29-63`) checks `Admin` literal at line 33; otherwise `getDataAccounts.Get()` (`Labs/`) → `getAccountData(item)` (`Accounts/{item}`) → compares `Name`/`Password` → `MainWindow(AccountDetails.Name)`. `MainWindow` hides admin buttons for non-`Admin` (`MainWindow.xaml.cs:29-32`).
+2. **Account provisioning** — `AddUser.Refresh` loads `Labs/` + `Accounts/*` (`AddUser.xaml.cs:29-44`); `CreateNew` calls `PushData.Upload` (`Account.cs` model) writing `Accounts/{Name}` and `Labs/{Name}` (`PushData.cs:32-36`).
+3. **Report upload** — `MainWindow.enterData` → `addData.PushData` → `new UploadFile(path, User).Upload()` → `File.Open` (outside `try`) → `FirebaseStorage.Child("Reports").Child($"{LabLocation}:{year}-{month}.xlsx").PutAsync` → `ProgressChanged` at 100% shows `"done"` (`UploadFile.cs:23-59`).
+4. **Admin batch download** — `MainWindow.Download` → `selectDate.Button_Click` → `getFiles.GET("Admin", date)`: `getDataAccounts.Get()` lists labs; for each lab `GetDownloadUrlAsync` → `WebClient.DownloadFileTaskAsync` → `Desktop\{lab}.xlsx`, success dialog, `404`/connectivity handling per lab, final `"Done"` (`getFiles.cs:20-54`).
+5. **Lab download (current behavior)** — same entry point, `User != "Admin"` branch requests `Reports/{User}.xlsx`, writes `{Desktop}{User}.xlsx`, reports `"{User} Not Found"` / connectivity message (`getFiles.cs:55-77`).
+6. **Master distribution** — `MainWindow.SendFile` → `SendFileToMaster.SendEmail`: validates inputs → `UploadFileDrive.Upload()` (OAuth via `./APIDrive.json`, upload, `writer` permission, optional `ListFiles`, returns id) → builds `https://drive.google.com/file/d/{id}/view` → `SendEmail.Send()` (OAuth via `./APIGmail.json`, raw Base64Url message) → `"Done"`; any exception shows `ex.Message` (`SendFileToMaster.xaml.cs:27-50`, `UploadFileDrive.cs:26-115`, `SendEmail.cs:25-47`).
+
+Full call-chain diagrams: [`flows/02_auth_and_account_flow.excalidraw`](flows/02_auth_and_account_flow.excalidraw), [`flows/03_report_upload_download_flow.excalidraw`](flows/03_report_upload_download_flow.excalidraw), [`flows/04_master_drive_gmail_flow.excalidraw`](flows/04_master_drive_gmail_flow.excalidraw).
+
+## 7. Configuration, Testing & Extension Guide
+
+**Build prerequisites:** Windows, Visual Studio 2022 (17.2+), .NET Framework 4.8 Developer Pack, NuGet restore (`packages.config`), and local Google OAuth `installed` client files named `APIDrive.json` and `APIGmail.json` alongside the executable. Manifest signing references an untracked `WaterCompanySharedFolder_TemporaryKey.pfx` (`csproj:55-65`) — provide it or disable `SignManifests`.
+
+**Config keys intended for future migration** (`.env.example`; not loaded today): `FIREBASE_DB_URL`, `FIREBASE_AUTH_SECRET`, `FIREBASE_STORAGE_BUCKET`, `GOOGLE_DRIVE_CREDENTIALS_PATH`, `GOOGLE_GMAIL_CREDENTIALS_PATH`, `GOOGLE_APP_NAME`, `GOOGLE_TOKEN_STORE_DIR`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `REPORT_DOWNLOAD_DIR`.
+
+**Testing:** no test project, no CI workflow, and no test runner configuration exist. Manual verification via the WPF UI; deterministic walkthroughs are modeled in `showcase/demo.html` and `showcase/FlowSimulator.tsx`.
+
+**Safe extension points (future code PRs, not part of this documentary pass):**
+
+- Replace inline credentials/URLs with configuration and remove committed OAuth JSONs (see `docs/PRE_PUBLISH_AUDIT.md`).
+- Hash lab passwords (`Account`), switch sign-in password field to `PasswordBox`, migrate admin auth to the same store.
+- Align lab download key with upload key (`Reports/{Lab}:{year}-{month}.xlsx`) and fix the missing `\` in the non-admin save path; zero-pad month.
+- `await` `getFiles.GET` from `selectDate`, use cancellation and `using` for streams/`WebClient`, remove empty catches and latency-prone N+1 FireSharp client creation.
+- Fix `Firebase RTDB` JSON parsing (deserialize to a dictionary instead of string replacement), fix MIME type to `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`, remove unused `ListFiles` call and `"C:/"` argument.
+- Correct `App.xaml` namespace (`water_company_data_transfeer` → `WaterCompanySharedFolder`), wire `DispatcherUnhandledException`, fix invalid `Grid.Row="3"` placements.
+
+**Known security exposure (pre-publish blocker):** three committed OAuth client JSON files, hardcoded Firebase secret (4 occurrences), hardcoded admin password, plaintext lab passwords. Full details and manual remediation: [`PRE_PUBLISH_AUDIT.md`](PRE_PUBLISH_AUDIT.md).
+
+## 8. Documentation Index
+
+| Path | Contents |
+| --- | --- |
+| `docs/PROJECT_CONTEXT.md` | This master index |
+| `docs/context/01_architecture_and_modules.md` | Layer/view, module map, symbol inventory, XAML structure, code-quality notes |
+| `docs/context/02_flows_and_data.md` | Data schemas, storage keys, exact runtime traces, error handling, state transitions |
+| `docs/flows/README.md` | Index and viewing instructions for the Excalidraw diagrams |
+| `docs/flows/01_system_architecture.excalidraw` | System topology: WPF client, Firebase, local storage, Google APIs |
+| `docs/flows/02_auth_and_account_flow.excalidraw` | Authentication, role gating, account creation |
+| `docs/flows/03_report_upload_download_flow.excalidraw` | Upload and admin/lab download paths |
+| `docs/flows/04_master_drive_gmail_flow.excalidraw` | Drive + Gmail master distribution |
+| `docs/PRE_PUBLISH_AUDIT.md` | Security, secrets, PII/branding, git hygiene, remediation |
+| `README.md` | Executive GitHub overview and quick start |
+| `showcase/` | Offline HTML simulator, React TSX port, portfolio metadata |
+| `Plans/Documentary/2026-12-27_14_45_TODO_PLAN.md` | Execution plan and traceability |

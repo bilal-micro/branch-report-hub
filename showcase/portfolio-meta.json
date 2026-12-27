@@ -1,0 +1,74 @@
+{
+  "project": "WaterCompanySharedFolder",
+  "repository": "File-Sharing",
+  "title": "WaterCompanySharedFolder",
+  "tagline": "Zero-server WPF desktop workspace for monthly Excel report exchange across distributed branch labs",
+  "githubDescription": "Zero-server WPF desktop app for lab Excel report collection via Firebase Storage, with admin distribution through Google Drive and Gmail APIs.",
+  "githubTopics": [
+    "csharp",
+    "wpf",
+    "dotnet-framework",
+    "firebase",
+    "firebase-storage",
+    "google-drive-api",
+    "gmail-api",
+    "desktop-app",
+    "file-sharing",
+    "excel-automation"
+  ],
+  "problem": "A regional water utility's branch labs submitted monthly Excel (.xlsx) workbooks to headquarters by email, chat, or removable media. HQ then manually consolidated files, chased missing branches, and redistributed the finished workbook with no consistent naming or audit trail.",
+  "solution": "A single Windows desktop client (C# / WPF on .NET Framework 4.8) with no custom backend. Labs upload their monthly workbook directly to Firebase Storage under a predictable key; Firebase Realtime Database stores accounts and the lab roster; admins batch-download every branch report to the Desktop and publish finalized workbooks through Google Drive (writer permission) and Gmail (raw Base64Url link email).",
+  "architectureHighlights": [
+    "Role-gated WPF navigation: MainWindow(string User) collapses CreateUserBtn and SendFileToMasterBtn whenever User != \"Admin\" (MainWindow.xaml.cs:29-32).",
+    "Dual-cloud pipeline: FirebaseStorage.net handles branch intake in PushData/UploadFile.cs while Google.Apis.Drive.v3 and Google.Apis.Gmail.v1 handle HQ distribution in GoogleApi/UploadFileDrive.cs and GoogleApi/SendEmail.cs.",
+    "Progress-aware uploads and resilient batch downloads: UploadFile subscribes to PutAsync ProgressChanged for 100% completion; getFiles.GET iterates labs retrieved from Firebase RTDB and separates HTTP 404 from connectivity errors.",
+    "Local OAuth 2.0 desktop token caching via FileDataStore under Environment.SpecialFolder.Personal/.credentials for both Drive and Gmail clients.",
+    "Explicit Gmail raw-message construction: RFC 2822-style headers plus an HTML Drive link, encoded with Base64UrlEncode and sent through Users.Messages.Send(msg, \"me\")."
+  ],
+  "techStack": {
+    "language": "C#",
+    "runtime": ".NET Framework 4.8",
+    "ui": "WPF (WinExe)",
+    "realtimeDatabase": "FireSharp 2.0.4",
+    "objectStorage": "FirebaseStorage.net 1.0.3",
+    "googleDrive": "Google.Apis.Drive.v3 1.57.0.2746",
+    "gmail": "Google.Apis.Gmail.v1 1.57.0.2650",
+    "googleCore": [
+      "Google.Apis 1.57.0",
+      "Google.Apis.Auth 1.57.0",
+      "Google.Apis.Core 1.57.0"
+    ],
+    "serialization": "Newtonsoft.Json 13.0.1"
+  },
+  "demoFiles": [
+    "showcase/demo.html",
+    "showcase/FlowSimulator.tsx"
+  ],
+  "documentation": [
+    "README.md",
+    "docs/PROJECT_CONTEXT.md",
+    "docs/context/01_architecture_and_modules.md",
+    "docs/context/02_flows_and_data.md",
+    "docs/flows/README.md",
+    "docs/PRE_PUBLISH_AUDIT.md"
+  ],
+  "scenarios": [
+    {
+      "id": "standard",
+      "title": "Standard Report Flow",
+      "summary": "Lab login, role-gated shell, Storage upload, admin download, then Drive + Gmail distribution."
+    },
+    {
+      "id": "batch",
+      "title": "Admin Batch Sync",
+      "summary": "Admin enumerates Labs/ and sequentially downloads four branch reports to the Desktop."
+    },
+    {
+      "id": "errors",
+      "title": "Missing Report & Error Handling",
+      "summary": "404 and network failures are isolated per lab while the loop continues; surfaces the non-admin path mismatch caveat."
+    }
+  ],
+  "brandingNote": "The repository contains the client codename WaterLuxor in branding assets and Google API ApplicationName values. Portfolio copy uses neutral 'regional water utility' wording; the repository name remains exact. See docs/PRE_PUBLISH_AUDIT.md.",
+  "prePublishWarning": "This repository currently tracks Google OAuth client JSON files, a hardcoded Firebase secret, and a hardcoded admin password. Rotate and scrub them before public publishing; see docs/PRE_PUBLISH_AUDIT.md."
+}
