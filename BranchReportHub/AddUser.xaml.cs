@@ -44,9 +44,9 @@ namespace BranchReportHub
         }
         private void CreateNew(object sender, RoutedEventArgs e)
         {
-            if (User.Text != "" && Pass.Text != "")
+            if (User.Text != "" && Pass.Password != "")
             {
-                PushData pushData = new PushData(User.Text, Pass.Text);
+                PushData pushData = new PushData(User.Text, Pass.Password);
                 pushData.Upload();
                 Refresh();
             }

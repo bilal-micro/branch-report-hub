@@ -23,7 +23,7 @@
             <TextBox Grid.Row="0" Grid.Column="2" Style="{StaticResource TextsBox}" Margin="10" x:Name="User" FlowDirection="LeftToRight"/>
             
             <TextBlock Text="Password" Grid.Row="1" Style="{StaticResource Texts}" FontSize="25"/>
-            <TextBox Grid.Row="1" Grid.Column="2" Style="{StaticResource TextsBox}" Margin="10" x:Name="Pass" FlowDirection="LeftToRight"/>
+            <PasswordBox Grid.Row="1" Grid.Column="2" Style="{StaticResource PasswordBoxes}" Margin="10" x:Name="Pass" FlowDirection="LeftToRight"/>
 
             <Button Grid.Column="2" Grid.Row="2" FontSize="30" Margin="10" Style="{StaticResource ButtonHeader}" Content="CreateNew User" Click="CreateNew"/>
 

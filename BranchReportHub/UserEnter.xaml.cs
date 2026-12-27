@@ -30,7 +30,7 @@ namespace BranchReportHub
         private void signIn(object sender, RoutedEventArgs e)
         {
             string username = User.Text.Trim();
-            string password = Pass.Text.Trim();
+            string password = Pass.Password.Trim();
             if (username == "" || password == "")
             {
                 MessageBox.Show("Enter Account Details ");
