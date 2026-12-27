@@ -82,7 +82,7 @@ Full symbol and layer inventory: [`context/01_architecture_and_modules.md`](cont
 | Firebase RTDB | `Accounts/{Name}` | `{ "Name": string, "Password": string }` (PBKDF2 salted hash; legacy plaintext re-hashed on login) | `PushData.Upload` (`PushData.cs`) | `getDataAccounts.getAccountData` / `GetAccounts` |
 | Firebase RTDB | `Labs/{Name}` | empty string `""` | `PushData.Upload` (`PushData.cs:35`) | `getDataAccounts.Get` (`getDataAccounts.cs:30`) |
 | Firebase Storage | `Reports/{LabLocation}:{year}-{month}.xlsx` | workbook bytes | `UploadFile.Upload` (`UploadFile.cs:37-39`) | Admin branch of `getFiles.GET` (`getFiles.cs:34`) |
-| Firebase Storage | `Reports/{User}.xlsx` | expected workbook bytes (never written by the upload path) | — | Lab branch of `getFiles.GET` (`getFiles.cs:60`) |
+| Firebase Storage | `Reports/{Lab}:{year}-{month}.xlsx` | workbook bytes (lab branch reads same key as admin) | `UploadFile.Upload` | `getFiles.GET` lab branch |
 | Local filesystem | `%USERPROFILE%\Desktop\{Lab}.xlsx` (admin) | downloaded workbook | `getFiles.GET` (`getFiles.cs:37`) | user |
 | Local filesystem | `{Desktop}{User}.xlsx` (lab; note missing `\`) | downloaded workbook | `getFiles.GET` (`getFiles.cs:63`) | user |
 | Local OAuth cache | `{Personal}\.credentials\drive-dotnet-quickstart.json` | Google `FileDataStore` token | `UploadFileDrive.GetCredentials` | Drive client |
@@ -91,7 +91,7 @@ Full symbol and layer inventory: [`context/01_architecture_and_modules.md`](cont
 **Key invariants / pitfalls**
 
 - Upload filename month is **not zero-padded** (`DateTime.Today.Month`), while the admin download uses the date string's month segment (`date.Split('/')` → `arr[0]` month, `arr[2]` year, expecting `MM/DD/YYYY` from the `DatePicker`).
-- Lab download requests `Reports/{User}.xlsx`, which does not match the upload key format; fixing this path is a core extension point.
+- Lab download now uses the same `Reports/{Lab}:{year}-{month}.xlsx` key as upload/admin batch download and saves via `Path.Combine` on the Desktop.
 - Lab passwords are stored as PBKDF2-SHA256 hashes via `PasswordHasher` (legacy plaintext records are accepted once and re-hashed); the account list shows names only. Admin credentials come from `AppConfig` (`ADMIN_USERNAME` / `ADMIN_PASSWORD`), not a code literal.
 
 Detailed traces and parsing behavior: [`context/02_flows_and_data.md`](context/02_flows_and_data.md).
@@ -107,7 +107,7 @@ Detailed traces and parsing behavior: [`context/02_flows_and_data.md`](context/0
 | RTDB `Get("Accounts/{lab}")` | `getDataAccounts.getAccountData` / `GetAccounts` (`getDataAccounts.cs:55-56,79-80`) | lab name | deserialized `Account`; catch shows connectivity message |
 | Storage `Child("Reports").Child(...).PutAsync(stream, token)` | `UploadFile.Upload` (`UploadFile.cs:31-39`) | local file path, `LabLocation`, current year/month | `ProgressChanged` at 100% shows `"done"` once via static `state`; empty catch |
 | Storage `Child($"Reports/{lab}:{year}-{month}.xlsx").GetDownloadUrlAsync()` + `WebClient.DownloadFileTaskAsync` | `getFiles.GET` admin branch (`getFiles.cs:33-39`) | lab list from RTDB, date segments | saves to Desktop, per-lab success dialog; `404` → `"{Lab} Not Found"`, else `"Check Internet Connection"` |
-| Storage `Child($"Reports/{User}.xlsx").GetDownloadUrlAsync()` + download | `getFiles.GET` lab branch (`getFiles.cs:59-64`) | `User`, date | saves to `{Desktop}{User}.xlsx`; `404` → `"{User} Not Found"` |
+| Storage `Child($"Reports/{labName}:{arr[2]}-{arr[0]}.xlsx").GetDownloadUrlAsync()` + download | `getFiles.GET` lab branch | `User`, date | saves to `Path.Combine(Desktop, labName + ".xlsx")`; `404` → `"{User} Not Found"` |
 | Drive `Files.Create(...).Upload()` | `UploadFileDrive.UploadBasicImage` (`UploadFileDrive.cs:68-78`) | local path; MimeType `document/xlsx` | returns uploaded file id |
 | Drive `Permissions.Create({email, type=user, role=writer})` | `UploadFileDrive.UploadBasicImage` (`UploadFileDrive.cs:80-87`) | recipient email | `SendNotificationEmail = false`; execute |
 | Drive `Files.List()` loop | `UploadFileDrive.ListFiles` (`UploadFileDrive.cs:44-64`) | `PageSize=1`, `Q="mimeType='document/xlsx'"` | result not used by caller; shows `"No File Found"` if empty |
@@ -131,7 +131,7 @@ Detailed traces and parsing behavior: [`context/02_flows_and_data.md`](context/0
 2. **Account provisioning** — `AddUser.Refresh` loads `Labs/` + `Accounts/*` (`AddUser.xaml.cs:29-44`); `CreateNew` calls `PushData.Upload` (`Account.cs` model) writing `Accounts/{Name}` and `Labs/{Name}` (`PushData.cs:32-36`).
 3. **Report upload** — `MainWindow.enterData` → `addData.PushData` → `new UploadFile(path, User).Upload()` → `File.Open` (outside `try`) → `FirebaseStorage.Child("Reports").Child($"{LabLocation}:{year}-{month}.xlsx").PutAsync` → `ProgressChanged` at 100% shows `"done"` (`UploadFile.cs:23-59`).
 4. **Admin batch download** — `MainWindow.Download` → `selectDate.Button_Click` → `getFiles.GET("Admin", date)`: `getDataAccounts.Get()` lists labs; for each lab `GetDownloadUrlAsync` → `WebClient.DownloadFileTaskAsync` → `Desktop\{lab}.xlsx`, success dialog, `404`/connectivity handling per lab, final `"Done"` (`getFiles.cs:20-54`).
-5. **Lab download (current behavior)** — same entry point, `User != "Admin"` branch requests `Reports/{User}.xlsx`, writes `{Desktop}{User}.xlsx`, reports `"{User} Not Found"` / connectivity message (`getFiles.cs:55-77`).
+5. **Lab download (current behavior)** — same entry point, `User != "Admin"` branch requests `Reports/{labName}:{arr[2]}-{arr[0]}.xlsx`, writes `Path.Combine(Desktop, "{labName}.xlsx")`, reports `"{User} Not Found"` / connectivity message (`getFiles.cs:55-77`).
 6. **Master distribution** — `MainWindow.SendFile` → `SendFileToMaster.SendEmail`: validates inputs → `UploadFileDrive.Upload()` (OAuth via `./APIDrive.json`, upload, `writer` permission, optional `ListFiles`, returns id) → builds `https://drive.google.com/file/d/{id}/view` → `SendEmail.Send()` (OAuth via `./APIGmail.json`, raw Base64Url message) → `"Done"`; any exception shows `ex.Message` (`SendFileToMaster.xaml.cs:27-50`, `UploadFileDrive.cs:26-115`, `SendEmail.cs:25-47`).
 
 Full call-chain diagrams: [`flows/02_auth_and_account_flow.excalidraw`](flows/02_auth_and_account_flow.excalidraw), [`flows/03_report_upload_download_flow.excalidraw`](flows/03_report_upload_download_flow.excalidraw), [`flows/04_master_drive_gmail_flow.excalidraw`](flows/04_master_drive_gmail_flow.excalidraw).
@@ -149,7 +149,7 @@ Full call-chain diagrams: [`flows/02_auth_and_account_flow.excalidraw`](flows/02
 - Inline credentials/URLs replaced with `AppConfig`; committed OAuth JSONs removed and ignored.
 - Lab passwords hashed with `PasswordHasher`; account list shows names only; admin auth moved to configuration.
 - Remaining owner action (UI chat): switch password fields to `PasswordBox` and wire `DispatcherUnhandledException` — see `Plans/Logic/2026-12-27_15_53_UI_PROMPT_PLAN.md`.
-- Align lab download key with upload key (`Reports/{Lab}:{year}-{month}.xlsx`) and fix the missing `\` in the non-admin save path; zero-pad month.
+- Zero-pad month in report filenames so `year-month` is consistently formatted.
 - `await` `getFiles.GET` from `selectDate`, use cancellation and `using` for streams/`WebClient`, remove empty catches and latency-prone N+1 FireSharp client creation.
 - Fix `Firebase RTDB` JSON parsing (deserialize to a dictionary instead of string replacement), fix MIME type to `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`, remove unused `ListFiles` call.
 - Wire `DispatcherUnhandledException`, fix invalid `Grid.Row="3"` placements.

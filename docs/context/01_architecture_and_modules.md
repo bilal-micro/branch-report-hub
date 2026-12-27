@@ -45,7 +45,7 @@ The app has **no domain/service container or DI**: windows instantiate service c
 | `PushData/PushData.cs` | `pushData.PushData` (`internal`) | `Upload()` | Build `FirebaseConfig` from literals; `Set("Accounts/"+name, account)`; `Set("Labs/"+name, "")` | FireSharp |
 | `PushData/UploadFile.cs` | `pushData.UploadFile` (`internal`) | static `state`, ctor `(pathFile, LabLocation)`, `Upload()` | Open file stream; `FirebaseStorage(bucket).Child("Reports").Child($"{LabLocation}:{year}-{month}.xlsx").PutAsync`; `ProgressChanged` 100% dialog | FirebaseStorage.net |
 | `Download/getDataAccounts.cs` | `Download.getDataAccounts` (`internal`) | `Get()`, `getAccountData(lab)`, `GetAccounts(labs)` | List lab names from `Labs/`; fetch one or many `Accounts/{lab}` records; each method creates its own client | FireSharp |
-| `Download/getFiles.cs` | `Download.getFiles` (`internal`) | ctor `(pathOfNewFiles)` (unused), `async Task GET(User, date)` | Admin: enumerate labs, resolve download URL, download to Desktop, per-lab error handling, final `"Done"`. Lab: single key `Reports/{User}.xlsx` | FirebaseStorage.net, `WebClient` |
+| `Download/getFiles.cs` | `Download.getFiles` (`internal`) | ctor `()`, `async Task GET(User, date)` | Admin: enumerate labs, resolve download URL, download to Desktop, per-lab error handling, final `"Done"`. Lab: single key `Reports/{labName}:{arr[2]}-{arr[0]}.xlsx` | FirebaseStorage.net, `WebClient` |
 | `GoogleApi/UploadFileDrive.cs` | `GoogleApi.UploadFileDrive` | `Upload()`, `UploadBasicImage`, `GetCredentials`, `ListFiles` | OAuth desktop flow; create Drive file; grant recipient `writer`; optional `Files.List` loop; return file id | Google Drive v3 |
 | `GoogleApi/SendEmail.cs` | `GoogleApi.SendEmail` | `Send()`, `Base64UrlEncode` | OAuth desktop flow; build raw HTML message; send via Gmail `Users.Messages.Send(msg, "me")` | Gmail v1 |
 
@@ -101,7 +101,7 @@ SendEmail        → Google.Apis.Gmail.v1, Google.Apis.Auth.OAuth2, FileDataStor
 - Constructor stores `pathOfNewFiles` but never uses it (always passed `"C:/"` from `selectDate`).
 - Date handling: `date.Split('/')` and indexes `arr[2]` (year) and `arr[0]` (month); no bounds/culture validation.
 - Admin: fresh `FirebaseStorage` instance per lab inside loop; saves as `Desktop\{lab}.xlsx`; success dialog `"{lab}:{year}-{month} Done"`; catch checks `ex.Message.Contains("404")` → `"{lab} Not Found"`, otherwise `"Check Internet Connection"`; final `"Done"` after loop.
-- Non-admin: requests `Reports/{User}.xlsx` (mismatch with upload naming), saves to `$"{docPath}"+$"{User}.xlsx"` (missing `\`), reports `"{User} Not Found"` / connectivity message. The method is `async Task` but `selectDate.Button_Click` does not `await` it; exceptions are observed only by the method's own catches.
+- Non-admin: requests `Reports/{labName}:{arr[2]}-{arr[0]}.xlsx`, saves via `Path.Combine(docPath, "{labName}.xlsx")`, reports `"{User} Not Found"` / connectivity message. The method is `async Task` but `selectDate.Button_Click` does not `await` it; exceptions are observed only by the method's own catches.
 
 **Google Drive (`UploadFileDrive.cs`)**
 - Scope `DriveService.Scope.Drive` (full Drive scope); `ApplicationName = "BranchReportHub"`.

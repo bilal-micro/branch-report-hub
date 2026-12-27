@@ -155,7 +155,6 @@ These are verified properties of the current source — not guesses. See [`docs/
 | --- | --- | --- |
 | Auth | Admin credentials come from `AppConfig`; lab passwords are salted PBKDF2 hashes and the account list shows names only. Password fields still use `TextBox` until the XAML follow-up lands. | `UserEnter.xaml.cs`, `Config.cs`, `Security/PasswordHasher.cs`, `AddUser.xaml.cs`, `UserEnter.xaml:25` |
 | Secrets | Firebase auth secret, DB URL, bucket, and OAuth JSON paths are read from `AppConfig` (`App.config` / environment); OAuth JSON files were removed from the tree and `API*.json` is ignored. Leaked historical values still require rotation + history scrub (see audit). | `Config.cs`, `App.config`, `.gitignore`, `docs/PRE_PUBLISH_AUDIT.md` |
-| Lab download path | Labs upload as `Reports/{Lab}:{year}-{month}.xlsx`, but the non-admin download branch requests `Reports/{User}.xlsx`; its Desktop save path also omits the `\` separator. | `UploadFile.cs:37-38`, `getFiles.cs:60-63` |
 | Async handling | `getFiles.GET()` is `async Task` but is called without `await` from `selectDate.Button_Click`; `File.Open` in `UploadFile.Upload()` sits outside its `try`; `catch` blocks are empty. | `selectDate.xaml.cs:31-32`, `UploadFile.cs:26-57` |
 | Data parsing | `getDataAccounts.Get()` derives the lab list by string-replacing the raw `FireSharp` JSON body (`Labs/`) and calling `Remove(len - 1, 1)`. | `getDataAccounts.cs:30-36` |
 | Date format | Report filenames use `DateTime.Today.Month` without zero-padding (`2026-2`, not `2026-02`). | `UploadFile.cs:27-38` |

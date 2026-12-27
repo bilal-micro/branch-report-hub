@@ -1,6 +1,7 @@
 ﻿using Firebase.Storage;
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Net;
 using System.Text;
@@ -54,11 +55,12 @@ namespace BranchReportHub.Download
             {
                 try
                 {
+                    string labName = User.Trim();
                     FirebaseStorage storage = new FirebaseStorage(AppConfig.FirebaseStorageBucket);
-                    var starsRef = storage.Child($"Reports/{User}.xlsx");
+                    var starsRef = storage.Child($"Reports/{labName}:{arr[2]}-{arr[0]}.xlsx");
                     string link = await starsRef.GetDownloadUrlAsync();
                     WebClient webClient = new WebClient();
-                    await webClient.DownloadFileTaskAsync(link, $"{docPath}"+$"{User}.xlsx");
+                    await webClient.DownloadFileTaskAsync(link, Path.Combine(docPath, $"{labName}.xlsx"));
                     MessageBox.Show("Done");
                 }
                 catch(Exception ex)

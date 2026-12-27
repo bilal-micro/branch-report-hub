@@ -19,7 +19,7 @@
 | --- | --- | --- |
 | Upload (`UploadFile.cs:37-38`) | `Child("Reports").Child(LabLocation + $":{DateTime.Today.Year}-{DateTime.Today.Month}" + ".xlsx")` | `Reports/Lab_North:2026-12.xlsx` (month may be unpadded, e.g., `2026-2`) |
 | Admin download (`getFiles.cs:34`) | `Reports/{LabItem.Trim()}:{arr[2]}-{arr[0]}.xlsx` where `date.Split('/')` → `arr[0]=month`, `arr[2]=year` | `Reports/Lab_North:2026-12.xlsx` for `"12/27/2026"` |
-| Lab download (`getFiles.cs:60`) | `Reports/{User}.xlsx` | `Reports/Lab_North.xlsx` — **does not match upload key format** |
+| Lab download (`getFiles.cs`) | `Reports/{labName}:{arr[2]}-{arr[0]}.xlsx` | `Reports/Lab_North:2026-12.xlsx` — matches upload key format |
 
 Bucket name is currently a literal in `UploadFile.cs:32` and `getFiles.cs:33,59` (redacted).
 
@@ -109,10 +109,10 @@ selectDate.Button_Click
 
 1. Same entry (`selectDate.Button_Click` → `getFiles.GET(User, date)`).
 2. `User != "Admin"` branch (`getFiles.cs:55-77`):
-   - `new FirebaseStorage(bucket).Child($"Reports/{User}.xlsx")`.
+   - `new FirebaseStorage(bucket).Child($"Reports/{labName}:{arr[2]}-{arr[0]}.xlsx")`.
    - `await starsRef.GetDownloadUrlAsync()`; `await new WebClient().DownloadFileTaskAsync(link, $"{docPath}" + $"{User}.xlsx")`.
    - Success `"Done"`; exceptions: `"404"` → `"{User} Not Found"`, else `"Check Internet Connection"`.
-3. Because upload stores `Reports/{Lab}:{year}-{month}.xlsx`, the lab branch will normally get `404` unless a manually named `Reports/{User}.xlsx` object exists. The save path also concatenates without `\` (e.g., `C:\Users\<user>\DesktopLab_North.xlsx`).
+3. The lab branch now uses the same `Reports/{labName}:{arr[2]}-{arr[0]}.xlsx` key as upload/admin batch download and saves via `Path.Combine(Desktop, "{labName}.xlsx")`.
 
 ### Flow 6 — Master distribution (Drive v3 + Gmail v1)
 
