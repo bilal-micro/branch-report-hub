@@ -81,7 +81,7 @@ Call chain: `App.xaml::StartupUri` → `UserEnter.xaml.cs::signIn` → `Download
 ### Flow 4 — Admin batch download
 
 1. `MainWindow.Download` → `new selectDate(User)` (`MainWindow.xaml.cs:48-53`).
-2. `selectDate.Button_Click` builds `new WaterCompanySharedFolder.Download.getFiles("C:/")` and calls `getFiles.GET(User, datePicker.Text)` **without `await`** (`selectDate.xaml.cs:29-33`). The `"C:/"` argument is stored as `pathOfNewFiles` and never read (`getFiles.cs:14-18`).
+2. `selectDate.Button_Click` builds `new BranchReportHub.Download.getFiles("C:/")` and calls `getFiles.GET(User, datePicker.Text)` **without `await`** (`selectDate.xaml.cs:29-33`). The `"C:/"` argument is stored as `pathOfNewFiles` and never read (`getFiles.cs:14-18`).
 3. In `getFiles.GET` (`getFiles.cs:20-54`), `date.Split('/')` gives `arr[0]=month`, `arr[1]=day`, `arr[2]=year` (expects `MM/DD/YYYY`). `docPath = Environment.GetFolderPath(Environment.SpecialFolder.Desktop)`.
 4. For `User == "Admin"`:
    - `getDataAccounts.Get()` returns the lab list (synchronously on the UI thread).
@@ -121,7 +121,7 @@ selectDate.Button_Click
    - Validates trimmed `PathOFExelFile.Text`, `EmailToSend.Text`, `Subject.Text` non-empty; else `"Enter Data"`.
    - `new UploadFileDrive(path, email).Upload()` → `idFile`.
    - Builds `LinkFile = $"https://drive.google.com/file/d/{idFile}/view"`.
-   - `new WaterCompanySharedFolder.GoogleApi.SendEmail(email, subject, LinkFile).Send()`.
+   - `new BranchReportHub.GoogleApi.SendEmail(email, subject, LinkFile).Send()`.
    - Success: `"Done"`. Any exception in `try` shows `ex.Message`.
 
 **Drive (`UploadFileDrive.cs`)**
@@ -129,7 +129,7 @@ selectDate.Button_Click
    - Opens `./APIDrive.json` (`FileMode.Open`, read).
    - `credPath = Path.Combine(Environment.GetFolderPath(SpecialFolder.Personal), ".credentials/drive-dotnet-quickstart.json")`.
    - `GoogleWebAuthorizationBroker.AuthorizeAsync(GoogleClientSecrets.Load(stream).Secrets, { DriveService.Scope.Drive }, "user", CancellationToken.None, new FileDataStore(credPath, true)).Result`.
-2. Builds `DriveService` with credential + `ApplicationName = "WaterLuxor"`.
+2. Builds `DriveService` with credential + `ApplicationName = "BranchReportHub"`.
 3. `UploadBasicImage(path, service)`:
    - Metadata: `Name = Path.GetFileName(path)`, `MimeType = "document/xlsx"`.
    - `service.Files.Create(fileMetadata, stream, "document/xlsx")`, `request.Fields = "id"`, `request.Upload()`, `file = request.ResponseBody`.
@@ -143,7 +143,7 @@ selectDate.Button_Click
 **Gmail (`SendEmail.cs`)**
 1. `Send()` opens `./APIGmail.json`; `path = Path.Combine(Personal, ".credentials/gmail-dotnet-quickstart.json")`; authorizes with `{ GmailService.Scope.GmailSend }`, user `"user"`, `FileDataStore(path, true)`.
 2. Builds raw message (`SendEmail.cs:36`): `To: {Email}\r\nSubject: {Subject}\r\nContent-Type: text/html;charset=utf-8\r\n\r\n<h1>{FileLink}</h1>`.
-3. `GmailService` with `ApplicationName = "WaterLuxor"`; `Message { Raw = Base64UrlEncode(message) }`; `service.Users.Messages.Send(msg, "me").Execute()`.
+3. `GmailService` with `ApplicationName = "BranchReportHub"`; `Message { Raw = Base64UrlEncode(message) }`; `service.Users.Messages.Send(msg, "me").Execute()`.
 4. `Base64UrlEncode`: UTF-8 bytes → `Convert.ToBase64String` → replace `+`→`-`, `/`→`_`, remove `=`.
 
 ```text

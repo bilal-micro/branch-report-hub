@@ -512,7 +512,7 @@ export default function FlowSimulator() {
           </div>
           <div className="min-w-0">
             <h1 className="truncate text-[15px] font-bold tracking-tight">
-              WaterCompanySharedFolder
+              BranchReportHub
               <span className="ml-2 rounded-full border border-sky-400/35 bg-sky-400/10 px-2 py-0.5 align-middle font-mono text-[9px] font-semibold text-sky-300">
                 .NET 4.8 · WPF
               </span>

@@ -1,7 +1,7 @@
 {
-  "project": "WaterCompanySharedFolder",
-  "repository": "File-Sharing",
-  "title": "WaterCompanySharedFolder",
+  "project": "BranchReportHub",
+  "repository": "branch-report-hub",
+  "title": "BranchReportHub",
   "tagline": "Zero-server WPF desktop workspace for monthly Excel report exchange across distributed branch labs",
   "githubDescription": "Zero-server WPF desktop app for lab Excel report collection via Firebase Storage, with admin distribution through Google Drive and Gmail APIs.",
   "githubTopics": [
@@ -69,6 +69,6 @@
       "summary": "404 and network failures are isolated per lab while the loop continues; surfaces the non-admin path mismatch caveat."
     }
   ],
-  "brandingNote": "The repository contains the client codename WaterLuxor in branding assets and Google API ApplicationName values. Portfolio copy uses neutral 'regional water utility' wording; the repository name remains exact. See docs/PRE_PUBLISH_AUDIT.md.",
+  "brandingNote": "Repository branding, namespaces, and Google API ApplicationName values were renamed to BranchReportHub. Portfolio copy uses neutral 'regional water utility' wording. See docs/PRE_PUBLISH_AUDIT.md.",
   "prePublishWarning": "This repository currently tracks Google OAuth client JSON files, a hardcoded Firebase secret, and a hardcoded admin password. Rotate and scrub them before public publishing; see docs/PRE_PUBLISH_AUDIT.md."
 }

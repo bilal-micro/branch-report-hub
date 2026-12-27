@@ -1,4 +1,4 @@
-# WaterCompanySharedFolder
+# BranchReportHub
 
 **Zero-server WPF desktop workspace that collects monthly Excel reports from branch labs into cloud storage and distributes finalized workbooks from HQ through Google Drive + Gmail.**
 
@@ -19,7 +19,7 @@ A regional water utility's branch labs produced a monthly Excel (`.xlsx`) workbo
 
 ## The Architectural Approach
 
-`WaterCompanySharedFolder` replaces that ad-hoc exchange with a **single Windows desktop client and no custom backend**:
+`BranchReportHub` replaces that ad-hoc exchange with a **single Windows desktop client and no custom backend**:
 
 - **Branch collection** — labs upload their `.xlsx` directly to **Firebase Storage** under a predictable monthly key (`Reports/{LabLocation}:{year}-{month}.xlsx`), tracked by a progress event.
 - **Coordinated access** — **Firebase Realtime Database** stores lab accounts (`Accounts/{Name}`) and a lab roster (`Labs/{Name}`); the desktop client validates credentials at sign-in and gates admin-only controls.
@@ -160,7 +160,7 @@ These are verified properties of the current source — not guesses. See [`docs/
 | Data parsing | `getDataAccounts.Get()` derives the lab list by string-replacing the raw `FireSharp` JSON body (`Labs/`) and calling `Remove(len - 1, 1)`. | `getDataAccounts.cs:30-36` |
 | Date format | Report filenames use `DateTime.Today.Month` without zero-padding (`2026-2`, not `2026-02`). | `UploadFile.cs:27-38` |
 | MIME type | Drive uploads and listing use non-standard MIME type `document/xlsx`. | `UploadFileDrive.cs:52,70,74` |
-| Dead / mismatched code | `FileDataStore` token paths, `ListFiles` loop result, `pathOfNewFiles` ctor argument (`"C:/"`) are unused; `App.xaml` namespace (`water_company_data_transfeer`) differs from code-behind; `Application_DispatcherUnhandledException` is never wired. | `UploadFileDrive.cs:36-41`, `selectDate.xaml.cs:31`, `App.xaml:1`, `App.xaml.cs:19-23` |
+| Dead / mismatched code | `FileDataStore` token paths, `ListFiles` loop result, `pathOfNewFiles` ctor argument (`"C:/"`) are unused; `Application_DispatcherUnhandledException` is never wired. | `UploadFileDrive.cs:36-41`, `selectDate.xaml.cs:31`, `App.xaml:1`, `App.xaml.cs:19-23` |
 | Tests / CI | No automated test project or CI workflow exists. | repository tree |
 
 ---
@@ -168,11 +168,11 @@ These are verified properties of the current source — not guesses. See [`docs/
 ## Annotated Directory Structure
 
 ```text
-File-Sharing/
+branch-report-hub/
 ├── README.md                          # This document
 ├── .env.example                       # Future config template (app loads no .env yet)
-├── .gitignore                         # Visual Studio / NuGet ignores (does not ignore .vs/)
-├── WaterCompanySharedFolder.sln       # VS 2022 solution (17.2+)
+├── .gitignore                         # Visual Studio / NuGet ignores (includes .vs/)
+├── BranchReportHub.sln       # VS 2022 solution (17.2+)
 ├── docs/
 │   ├── PRE_PUBLISH_AUDIT.md           # Security, secrets, PII, and git-hygiene checklist
 │   ├── PROJECT_CONTEXT.md             # Master context pack index
@@ -185,7 +185,7 @@ File-Sharing/
 │   ├── simulation-errors.svg          # Animated SVG: Missing Report & Errors
 │   ├── FlowSimulator.tsx              # React + TypeScript + Tailwind port
 │   └── portfolio-meta.json            # GitHub/portfolio metadata
-└── WaterCompanySharedFolder/
+└── BranchReportHub/
     ├── App.xaml / App.xaml.cs         # Application resources and StartupUri=UserEnter.xaml
     ├── App.config                     # .NET 4.8 runtime + Newtonsoft binding redirect
     ├── UserEnter.xaml(.cs)            # Sign-in window: Admin literal or Firebase lab lookup
@@ -205,11 +205,11 @@ File-Sharing/
     │   ├── UploadFileDrive.cs         # Drive v3 upload + writer permission + list helper
     │   └── SendEmail.cs               # Gmail v1 raw Base64Url message sender
     ├── Properties/                    # AssemblyInfo, resources, settings
-    ├── image/                         # Branding assets (logo_water_luxor.*)
+    ├── image/                         # Branding assets (logo_branch_report_hub.*)
     ├── packages.config                # NuGet: FireSharp, FirebaseStorage.net, Google.Apis.*, Newtonsoft.Json
     ├── APIDrive.json / APIGmail.json  # ⚠ committed OAuth client JSONs (redacted in docs)
     ├── APIGmial.json                  # ⚠ unreferenced typo duplicate (same bytes)
-    └── WaterCompanySharedFolder.csproj
+    └── BranchReportHub.csproj
 ```
 
 ---
@@ -220,12 +220,12 @@ File-Sharing/
 
 1. **Restore NuGet packages** (packages are not tracked):
    ```powershell
-   nuget restore WaterCompanySharedFolder.sln
+   nuget restore BranchReportHub.sln
    ```
    Or open the solution in Visual Studio and let Package Restore run (`FireSharp 2.0.4`, `FirebaseStorage.net 1.0.3`, `Google.Apis.Drive.v3 1.57.0.2746`, `Google.Apis.Gmail.v1 1.57.0.2650`, `Newtonsoft.Json 13.0.1`).
 2. **Provide OAuth credentials locally** — mint your own Google Cloud OAuth `installed` client JSON files and place them next to the built executable / working directory as `APIDrive.json` and `APIGmail.json`. Do **not** commit these files.
 3. **Point the app at your own Firebase project** — the bucket, database URL, and auth token are currently literals in `PushData/PushData.cs`, `Download/getDataAccounts.cs`, `PushData/UploadFile.cs`, and `Download/getFiles.cs`; replace them for your environment (see `.env.example` for the intended configuration keys).
-4. **Build and run from Visual Studio.** Note that `WaterCompanySharedFolder.csproj:55-65` enables manifest signing with `WaterCompanySharedFolder_TemporaryKey.pfx`, which is not tracked; supply that key or disable `SignManifests` for local builds.
+4. **Build and run from Visual Studio.** Note that `BranchReportHub.csproj:55-65` enables manifest signing with `BranchReportHub_TemporaryKey.pfx`, which is not tracked; supply that key or disable `SignManifests` for local builds.
 5. **Sign in** with `Admin` (password set in `UserEnter.xaml.cs:33`) or a lab account created under `Accounts/` and listed under `Labs/` in your Firebase project.
 
 **Tests:** none exist in this repository. Verification is manual, and the interactive showcase below visualizes the verified code paths.

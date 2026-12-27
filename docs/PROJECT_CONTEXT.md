@@ -1,10 +1,10 @@
-# Project Context Pack — WaterCompanySharedFolder
+# Project Context Pack — BranchReportHub
 
-> Verified against `main` @ `1f6b653dd06071f72bda993d6f0d8dc06994cdfd` (2026-12-27). All paths are relative to `/home/belal/File-Sharing` unless noted. Secrets are redacted throughout.
+> Verified against `main` @ `1f6b653dd06071f72bda993d6f0d8dc06994cdfd` (2026-12-27). All paths are relative to `/home/belal/branch-report-hub` unless noted. Secrets are redacted throughout.
 
 ## 1. Executive Overview
 
-**What it is:** `WaterCompanySharedFolder` is a Windows desktop application (C# / WPF, .NET Framework 4.8) used by a regional water utility to exchange monthly Excel (`.xlsx`) reports between branch labs and headquarters. It has **no custom backend**; all persistence and Google Workspace operations run directly from the desktop client.
+**What it is:** `BranchReportHub` is a Windows desktop application (C# / WPF, .NET Framework 4.8) used by a regional water utility to exchange monthly Excel (`.xlsx`) reports between branch labs and headquarters. It has **no custom backend**; all persistence and Google Workspace operations run directly from the desktop client.
 
 **Target users**
 
@@ -25,10 +25,10 @@
 
 | Concern | Implementation | Evidence |
 | --- | --- | --- |
-| Language / runtime | C#, .NET Framework 4.8, `WinExe` | `WaterCompanySharedFolder/WaterCompanySharedFolder.csproj:8,11`; `App.config` |
+| Language / runtime | C#, .NET Framework 4.8, `WinExe` | `BranchReportHub/BranchReportHub.csproj:8,11`; `App.config` |
 | UI framework | WPF windows + shared `Application.Resources` styles | `App.xaml:6-40`, `*.xaml` |
-| Solution | Visual Studio 17.2 solution, single project `WaterCompanySharedFolder` | `WaterCompanySharedFolder.sln` |
-| Realtime database | `FireSharp` 2.0.4 (`FirebaseConfig`, `FirebaseClient`) | `WaterCompanySharedFolder/packages.config`; `PushData/PushData.cs`, `Download/getDataAccounts.cs` |
+| Solution | Visual Studio 17.2 solution, single project `BranchReportHub` | `BranchReportHub.sln` |
+| Realtime database | `FireSharp` 2.0.4 (`FirebaseConfig`, `FirebaseClient`) | `BranchReportHub/packages.config`; `PushData/PushData.cs`, `Download/getDataAccounts.cs` |
 | Object storage | `FirebaseStorage.net` 1.0.3 (`FirebaseStorage`, `PutAsync`, `GetDownloadUrlAsync`) | `packages.config`; `PushData/UploadFile.cs`, `Download/getFiles.cs` |
 | Google Drive | `Google.Apis.Drive.v3` 1.57.0.2746 + `Google.Apis.Auth` 1.57.0 | `packages.config`; `GoogleApi/UploadFileDrive.cs` |
 | Gmail | `Google.Apis.Gmail.v1` 1.57.0.2650 | `packages.config`; `GoogleApi/SendEmail.cs` |
@@ -44,8 +44,8 @@
 ## 3. Repository & Module Map
 
 ```text
-WaterCompanySharedFolder.sln
-WaterCompanySharedFolder/
+BranchReportHub.sln
+BranchReportHub/
 ├── App.xaml(.cs)                    # StartupUri, shared styles, (unwired) exception handler
 ├── UserEnter.xaml(.cs)              # Sign-in window and role resolution
 ├── MainWindow.xaml(.cs)             # Role-gated shell and navigation handlers
@@ -64,12 +64,12 @@ WaterCompanySharedFolder/
 │   ├── UploadFileDrive.cs           # Drive v3 upload, writer permission, list helper
 │   └── SendEmail.cs                 # Gmail v1 raw Base64Url message
 ├── Properties/                      # AssemblyInfo, resources, settings
-├── image/logo_water_luxor.*         # Branding assets
+├── image/logo_branch_report_hub.*     # Branding assets
 ├── packages.config                  # NuGet dependency versions
 ├── APIDrive.json / APIGmail.json    # Committed OAuth client JSONs (redacted in docs)
 ├── APIGmial.json                    # Unreferenced typo duplicate (same bytes)
 ├── Image1.png                       # Unreferenced resource
-└── WaterCompanySharedFolder.csproj  # net48, WinExe, signing settings
+└── BranchReportHub.csproj  # net48, WinExe, signing settings
 ```
 
 Full symbol and layer inventory: [`context/01_architecture_and_modules.md`](context/01_architecture_and_modules.md).
@@ -137,7 +137,7 @@ Full call-chain diagrams: [`flows/02_auth_and_account_flow.excalidraw`](flows/02
 
 ## 7. Configuration, Testing & Extension Guide
 
-**Build prerequisites:** Windows, Visual Studio 2022 (17.2+), .NET Framework 4.8 Developer Pack, NuGet restore (`packages.config`), and local Google OAuth `installed` client files named `APIDrive.json` and `APIGmail.json` alongside the executable. Manifest signing references an untracked `WaterCompanySharedFolder_TemporaryKey.pfx` (`csproj:55-65`) — provide it or disable `SignManifests`.
+**Build prerequisites:** Windows, Visual Studio 2022 (17.2+), .NET Framework 4.8 Developer Pack, NuGet restore (`packages.config`), and local Google OAuth `installed` client files named `APIDrive.json` and `APIGmail.json` alongside the executable. Manifest signing references an untracked `BranchReportHub_TemporaryKey.pfx` (`csproj:55-65`) — provide it or disable `SignManifests`.
 
 **Config keys intended for future migration** (`.env.example`; not loaded today): `FIREBASE_DB_URL`, `FIREBASE_AUTH_SECRET`, `FIREBASE_STORAGE_BUCKET`, `GOOGLE_DRIVE_CREDENTIALS_PATH`, `GOOGLE_GMAIL_CREDENTIALS_PATH`, `GOOGLE_APP_NAME`, `GOOGLE_TOKEN_STORE_DIR`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `REPORT_DOWNLOAD_DIR`.
 
@@ -150,7 +150,7 @@ Full call-chain diagrams: [`flows/02_auth_and_account_flow.excalidraw`](flows/02
 - Align lab download key with upload key (`Reports/{Lab}:{year}-{month}.xlsx`) and fix the missing `\` in the non-admin save path; zero-pad month.
 - `await` `getFiles.GET` from `selectDate`, use cancellation and `using` for streams/`WebClient`, remove empty catches and latency-prone N+1 FireSharp client creation.
 - Fix `Firebase RTDB` JSON parsing (deserialize to a dictionary instead of string replacement), fix MIME type to `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`, remove unused `ListFiles` call and `"C:/"` argument.
-- Correct `App.xaml` namespace (`water_company_data_transfeer` → `WaterCompanySharedFolder`), wire `DispatcherUnhandledException`, fix invalid `Grid.Row="3"` placements.
+- Wire `DispatcherUnhandledException`, fix invalid `Grid.Row="3"` placements.
 
 **Known security exposure (pre-publish blocker):** three committed OAuth client JSON files, hardcoded Firebase secret (4 occurrences), hardcoded admin password, plaintext lab passwords. Full details and manual remediation: [`PRE_PUBLISH_AUDIT.md`](PRE_PUBLISH_AUDIT.md).
 

@@ -1,4 +1,4 @@
-# Excalidraw Flow Suite — WaterCompanySharedFolder
+# Excalidraw Flow Suite — BranchReportHub
 
 Four focused [Excalidraw](https://excalidraw.com) v2 diagrams (`type: "excalidraw"`, `version: 2`) document the verified runtime architecture of the WPF desktop client. Every node, arrow, label, and decision is grounded in source at commit `1f6b653`; secrets and live endpoints are redacted.
 
