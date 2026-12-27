@@ -8,9 +8,6 @@
 ![Google APIs](https://img.shields.io/badge/Google%20APIs-Drive%20v3%20%2B%20Gmail%20v1-4285f4?style=flat-square&logo=google&logoColor=white)
 ![Platform](https://img.shields.io/badge/Platform-Windows%20Desktop-0078d4?style=flat-square&logo=windows&logoColor=white)
 
-> [!WARNING]
-> **Do not publish this repository as-is.** It currently tracks Google OAuth client secret JSON files, a hardcoded Firebase database secret, and a hardcoded admin password. Rotate and scrub them first — see [`docs/PRE_PUBLISH_AUDIT.md`](docs/PRE_PUBLISH_AUDIT.md).
-
 ---
 
 ## The Problem
@@ -153,13 +150,13 @@ These are verified properties of the current source — not guesses. See [`docs/
 
 | Area | Observation | Evidence |
 | --- | --- | --- |
-| Auth | Admin credentials come from `AppConfig`; lab passwords are salted PBKDF2 hashes and the account list shows names only. Password fields still use `TextBox` until the XAML follow-up lands. | `UserEnter.xaml.cs`, `Config.cs`, `Security/PasswordHasher.cs`, `AddUser.xaml.cs`, `UserEnter.xaml:25` |
-| Secrets | Firebase auth secret, DB URL, bucket, and OAuth JSON paths are read from `AppConfig` (`App.config` / environment); OAuth JSON files were removed from the tree and `API*.json` is ignored. Leaked historical values still require rotation + history scrub (see audit). | `Config.cs`, `App.config`, `.gitignore`, `docs/PRE_PUBLISH_AUDIT.md` |
+| Auth | Admin credentials come from `AppConfig`; lab passwords are salted PBKDF2 hashes and the account list shows names only; password fields use `PasswordBox`. | `UserEnter.xaml.cs`, `Config.cs`, `Security/PasswordHasher.cs`, `AddUser.xaml.cs`, `UserEnter.xaml` |
+| Secrets | Firebase auth secret, DB URL, bucket, and OAuth JSON paths are read from `AppConfig` (`App.config` / environment); OAuth JSON files are not tracked and `API*.json` is ignored. | `Config.cs`, `App.config`, `.gitignore` |
 | Async handling | `getFiles.GET()` is `async Task` but is called without `await` from `selectDate.Button_Click`; `File.Open` in `UploadFile.Upload()` sits outside its `try`; `catch` blocks are empty. | `selectDate.xaml.cs:31-32`, `UploadFile.cs:26-57` |
 | Data parsing | `getDataAccounts.Get()` derives the lab list by string-replacing the raw `FireSharp` JSON body (`Labs/`) and calling `Remove(len - 1, 1)`. | `getDataAccounts.cs:30-36` |
 | Date format | Report filenames use `DateTime.Today.Month` without zero-padding (`2026-2`, not `2026-02`). | `UploadFile.cs:27-38` |
 | MIME type | Drive uploads and listing use non-standard MIME type `document/xlsx`. | `UploadFileDrive.cs:52,70,74` |
-| Dead / mismatched code | `FileDataStore` token paths, `ListFiles` loop result, `pathOfNewFiles` ctor argument (`"C:/"`) are unused; `Application_DispatcherUnhandledException` is never wired. | `UploadFileDrive.cs:36-41`, `selectDate.xaml.cs:31`, `App.xaml:1`, `App.xaml.cs:19-23` |
+| Dead / mismatched code | The `ListFiles` loop result is unused. | `UploadFileDrive.cs:36-41` |
 | Tests / CI | No automated test project or CI workflow exists. | repository tree |
 
 ---
