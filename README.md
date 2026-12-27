@@ -28,7 +28,7 @@ A regional water utility's branch labs produced a monthly Excel (`.xlsx`) workbo
 
 ### Trade-offs, stated plainly
 
-This is a **thin-client, serverless-by-omission** design. Skipping a backend removed deployment work, but pushed credentials, validation, and orchestration into the desktop executable. It is a pragmatic internal tool, not a hardened multi-tenant service: accounts are plaintext in Firebase, secrets are embedded in source, and `FireSharp` calls are synchronous on the UI thread. These constraints are documented instead of hidden.
+This is a **thin-client, serverless-by-omission** design. Skipping a backend removed deployment work, but pushed validation and orchestration into the desktop executable. It is a pragmatic internal tool, not a hardened multi-tenant service: credentials come from local config/environment, lab passwords are hashed, and `FireSharp` calls are still synchronous on the UI thread. These constraints are documented instead of hidden.
 
 ---
 
@@ -153,8 +153,8 @@ These are verified properties of the current source — not guesses. See [`docs/
 
 | Area | Observation | Evidence |
 | --- | --- | --- |
-| Auth | Admin is a hardcoded literal (`Admin` + password in source); lab passwords are stored and displayed in plaintext; login uses a `TextBox` for passwords. | `UserEnter.xaml.cs:33`, `PushData/Account.cs:11-12`, `AddUser.xaml.cs:38`, `UserEnter.xaml:25` |
-| Secrets | Firebase `AuthToken`, DB URL, bucket, and three identical OAuth client JSON files are committed. | `PushData/PushData.cs:23-24`, `GoogleApi/UploadFileDrive.cs:99`, `SendEmail.cs:29` |
+| Auth | Admin credentials come from `AppConfig`; lab passwords are salted PBKDF2 hashes and the account list shows names only. Password fields still use `TextBox` until the XAML follow-up lands. | `UserEnter.xaml.cs`, `Config.cs`, `Security/PasswordHasher.cs`, `AddUser.xaml.cs`, `UserEnter.xaml:25` |
+| Secrets | Firebase auth secret, DB URL, bucket, and OAuth JSON paths are read from `AppConfig` (`App.config` / environment); OAuth JSON files were removed from the tree and `API*.json` is ignored. Leaked historical values still require rotation + history scrub (see audit). | `Config.cs`, `App.config`, `.gitignore`, `docs/PRE_PUBLISH_AUDIT.md` |
 | Lab download path | Labs upload as `Reports/{Lab}:{year}-{month}.xlsx`, but the non-admin download branch requests `Reports/{User}.xlsx`; its Desktop save path also omits the `\` separator. | `UploadFile.cs:37-38`, `getFiles.cs:60-63` |
 | Async handling | `getFiles.GET()` is `async Task` but is called without `await` from `selectDate.Button_Click`; `File.Open` in `UploadFile.Upload()` sits outside its `try`; `catch` blocks are empty. | `selectDate.xaml.cs:31-32`, `UploadFile.cs:26-57` |
 | Data parsing | `getDataAccounts.Get()` derives the lab list by string-replacing the raw `FireSharp` JSON body (`Labs/`) and calling `Remove(len - 1, 1)`. | `getDataAccounts.cs:30-36` |
@@ -187,17 +187,20 @@ branch-report-hub/
 │   └── portfolio-meta.json            # GitHub/portfolio metadata
 └── BranchReportHub/
     ├── App.xaml / App.xaml.cs         # Application resources and StartupUri=UserEnter.xaml
-    ├── App.config                     # .NET 4.8 runtime + Newtonsoft binding redirect
-    ├── UserEnter.xaml(.cs)            # Sign-in window: Admin literal or Firebase lab lookup
+    ├── App.config                     # .NET 4.8 runtime + appSettings placeholders + Newtonsoft binding redirect
+    ├── Config.cs                      # AppConfig: reads App.config appSettings / environment variables
+    ├── UserEnter.xaml(.cs)            # Sign-in window: config-backed admin or Firebase lab lookup
     ├── MainWindow.xaml(.cs)           # Role-gated navigation shell
     ├── addData.xaml(.cs)              # Excel file picker -> UploadFile
     ├── AddUser.xaml(.cs)              # Admin account creation + account list
     ├── selectDate.xaml(.cs)           # Date picker -> getFiles.GET(user, date)
     ├── SendFileToMaster.xaml(.cs)     # Upload to Drive, build link, send Gmail
     ├── PushData/
-    │   ├── Account.cs                 # { Name, Password } model
+    │   ├── Account.cs                 # { Name, Password } model (Password stores a salted hash)
     │   ├── PushData.cs                # Writes Accounts/{name} and Labs/{name} via FireSharp
     │   └── UploadFile.cs              # Uploads Reports/{lab}:{year}-{month}.xlsx to Storage
+    ├── Security/
+    │   └── PasswordHasher.cs          # PBKDF2-SHA256 hash/verify with legacy plaintext migration
     ├── Download/
     │   ├── getDataAccounts.cs         # Reads Labs/ list and Accounts/{lab} records
     │   └── getFiles.cs                # Admin batch download / lab single-file download
@@ -207,8 +210,6 @@ branch-report-hub/
     ├── Properties/                    # AssemblyInfo, resources, settings
     ├── image/                         # Branding assets (logo_branch_report_hub.*)
     ├── packages.config                # NuGet: FireSharp, FirebaseStorage.net, Google.Apis.*, Newtonsoft.Json
-    ├── APIDrive.json / APIGmail.json  # ⚠ committed OAuth client JSONs (redacted in docs)
-    ├── APIGmial.json                  # ⚠ unreferenced typo duplicate (same bytes)
     └── BranchReportHub.csproj
 ```
 
@@ -223,10 +224,10 @@ branch-report-hub/
    nuget restore BranchReportHub.sln
    ```
    Or open the solution in Visual Studio and let Package Restore run (`FireSharp 2.0.4`, `FirebaseStorage.net 1.0.3`, `Google.Apis.Drive.v3 1.57.0.2746`, `Google.Apis.Gmail.v1 1.57.0.2650`, `Newtonsoft.Json 13.0.1`).
-2. **Provide OAuth credentials locally** — mint your own Google Cloud OAuth `installed` client JSON files and place them next to the built executable / working directory as `APIDrive.json` and `APIGmail.json`. Do **not** commit these files.
-3. **Point the app at your own Firebase project** — the bucket, database URL, and auth token are currently literals in `PushData/PushData.cs`, `Download/getDataAccounts.cs`, `PushData/UploadFile.cs`, and `Download/getFiles.cs`; replace them for your environment (see `.env.example` for the intended configuration keys).
-4. **Build and run from Visual Studio.** Note that `BranchReportHub.csproj:55-65` enables manifest signing with `BranchReportHub_TemporaryKey.pfx`, which is not tracked; supply that key or disable `SignManifests` for local builds.
-5. **Sign in** with `Admin` (password set in `UserEnter.xaml.cs:33`) or a lab account created under `Accounts/` and listed under `Labs/` in your Firebase project.
+2. **Provide OAuth credentials locally** — mint your own Google Cloud OAuth `installed` client JSON files and place them next to the built executable / working directory as `APIDrive.json` and `APIGmail.json` (or set `GOOGLE_DRIVE_CREDENTIALS_PATH` / `GOOGLE_GMAIL_CREDENTIALS_PATH`). These names are ignored by `.gitignore`; never commit them.
+3. **Configure Firebase and admin credentials** — set `FIREBASE_DB_URL`, `FIREBASE_AUTH_SECRET`, `FIREBASE_STORAGE_BUCKET`, `ADMIN_USERNAME`, and `ADMIN_PASSWORD` in `BranchReportHub/App.config` `<appSettings>` or as environment variables with the same names (see `.env.example`).
+4. **Build and run from Visual Studio.** Manifest signing is disabled by default; enable signing locally only if you provide your own certificate.
+5. **Sign in** with the configured admin credentials or a lab account created under `Accounts/` and listed under `Labs/` in your Firebase project. Lab passwords are salted PBKDF2 hashes (legacy plaintext records are re-hashed on first successful sign-in).
 
 **Tests:** none exist in this repository. Verification is manual, and the interactive showcase below visualizes the verified code paths.
 
@@ -299,4 +300,4 @@ Excalidraw diagrams (open on [excalidraw.com](https://excalidraw.com) or with th
 
 ## License
 
-No license file is currently included in this repository; add one before public distribution.
+Licensed under the [MIT License](LICENSE).

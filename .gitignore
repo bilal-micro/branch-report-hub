@@ -191,3 +191,8 @@ git_stats/*
 StyleCop.Cache
 bin
 obj
+
+# Local secrets and credentials
+.env
+.credentials/
+API*.json

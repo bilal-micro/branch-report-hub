@@ -14,19 +14,22 @@ namespace BranchReportHub.Download
     {
         public getDataAccounts() { }
 
+        private static IFirebaseClient CreateClient()
+        {
+            IFirebaseConfig fcon = new FirebaseConfig()
+            {
+                AuthSecret = AppConfig.FirebaseAuthSecret,
+                BasePath = AppConfig.FirebaseBasePath
+            };
+            return new FireSharp.FirebaseClient(fcon);
+        }
+
         public List<string> Get()
         {
             List<string> list = new List<string>();
-            string AuthToken = "***REMOVED***";
-            string BaaePath = "https://example-firebase-project.firebaseio.com/";
             try
             {
-                IFirebaseConfig fcon = new FirebaseConfig()
-                {
-                    AuthSecret = AuthToken,
-                    BasePath = BaaePath
-                };
-                IFirebaseClient client = new FireSharp.FirebaseClient(fcon);
+                IFirebaseClient client = CreateClient();
                 var result = client.Get("Labs/");
                 string account = result.Body;
                 string account2 = account.Replace('"', ' ');
@@ -42,16 +45,9 @@ namespace BranchReportHub.Download
         public Account getAccountData(string LabsName)
         {
             Account accounts = new Account("","");
-            string AuthToken = "***REMOVED***";
-            string BaaePath = "https://example-firebase-project.firebaseio.com/";
             try
             {
-                IFirebaseConfig fcon = new FirebaseConfig()
-                {
-                    AuthSecret = AuthToken,
-                    BasePath = BaaePath
-                };
-                IFirebaseClient client = new FireSharp.FirebaseClient(fcon);
+                IFirebaseClient client = CreateClient();
                 var result = client.Get("Accounts"+'/'+LabsName.Trim());
                 Account account = result.ResultAs<Account>();
                 accounts = account;
@@ -64,18 +60,11 @@ namespace BranchReportHub.Download
         public List<Account> GetAccounts(List<string> Labs)
         {
             List<Account> accounts = new List<Account>();
-            string AuthToken = "***REMOVED***";
-            string BaaePath = "https://example-firebase-project.firebaseio.com/";
             try
             {
                 foreach(string item in Labs)
                 {
-                    IFirebaseConfig fcon = new FirebaseConfig()
-                    {
-                        AuthSecret = AuthToken,
-                        BasePath = BaaePath
-                    };
-                    IFirebaseClient client = new FireSharp.FirebaseClient(fcon);
+                    IFirebaseClient client = CreateClient();
                     var result = client.Get("Accounts"+'/'+item.Trim());
                     Account account = result.ResultAs<Account>();
                     accounts.Add(account);

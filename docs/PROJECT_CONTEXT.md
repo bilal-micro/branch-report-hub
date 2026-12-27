@@ -39,7 +39,7 @@
 
 **Startup chain:** `App.xaml` (`StartupUri="UserEnter.xaml"`) → `UserEnter.xaml.cs:signIn` → `new MainWindow(role)` → navigation handlers open feature windows.
 
-**Configuration:** no `.env` loader exists; there are **zero** `Environment.GetEnvironmentVariable` / `ConfigurationManager.AppSettings` reads. Firebase values are inline string literals and Google credentials are read from `./APIDrive.json` / `./APIGmail.json` relative to the process working directory. `.env.example` at the repo root is a future-migration template only.
+**Configuration:** `Config.cs` (`AppConfig`) reads `BranchReportHub/App.config` `<appSettings>` and environment variables (environment wins). Firebase values, Google credential paths/app name, token-store directory, and admin credentials are configured there. `.env.example` documents the keys; a `.env` file is not auto-loaded.
 
 ## 3. Repository & Module Map
 
@@ -47,6 +47,8 @@
 BranchReportHub.sln
 BranchReportHub/
 ├── App.xaml(.cs)                    # StartupUri, shared styles, (unwired) exception handler
+├── App.config                       # Runtime, binding redirect, appSettings placeholders
+├── Config.cs                        # AppConfig (App.config appSettings + environment variables)
 ├── UserEnter.xaml(.cs)              # Sign-in window and role resolution
 ├── MainWindow.xaml(.cs)             # Role-gated shell and navigation handlers
 ├── addData.xaml(.cs)                # File picker → UploadFile
@@ -54,9 +56,11 @@ BranchReportHub/
 ├── selectDate.xaml(.cs)             # Date picker → getFiles.GET
 ├── SendFileToMaster.xaml(.cs)       # Orchestrates Drive upload → link → Gmail send
 ├── PushData/
-│   ├── Account.cs                   # { Name, Password } model
+│   ├── Account.cs                   # { Name, Password } model (Password stores PBKDF2 hash)
 │   ├── PushData.cs                  # Writes Accounts/{name} and Labs/{name}
 │   └── UploadFile.cs                # Streams workbook to Firebase Storage
+├── Security/
+│   └── PasswordHasher.cs            # PBKDF2-SHA256 hash/verify + legacy plaintext migration
 ├── Download/
 │   ├── getDataAccounts.cs           # Lists Labs/ and reads Accounts/{lab}
 │   └── getFiles.cs                  # Admin batch / lab single-file download
@@ -66,10 +70,7 @@ BranchReportHub/
 ├── Properties/                      # AssemblyInfo, resources, settings
 ├── image/logo_branch_report_hub.*     # Branding assets
 ├── packages.config                  # NuGet dependency versions
-├── APIDrive.json / APIGmail.json    # Committed OAuth client JSONs (redacted in docs)
-├── APIGmial.json                    # Unreferenced typo duplicate (same bytes)
-├── Image1.png                       # Unreferenced resource
-└── BranchReportHub.csproj  # net48, WinExe, signing settings
+└── BranchReportHub.csproj           # net48, WinExe (local OAuth JSONs are ignored, not tracked)
 ```
 
 Full symbol and layer inventory: [`context/01_architecture_and_modules.md`](context/01_architecture_and_modules.md).
@@ -78,7 +79,7 @@ Full symbol and layer inventory: [`context/01_architecture_and_modules.md`](cont
 
 | Store | Key / Path | Shape | Written by | Read by |
 | --- | --- | --- | --- | --- |
-| Firebase RTDB | `Accounts/{Name}` | `{ "Name": string, "Password": string }` (plaintext) | `PushData.Upload` (`PushData.cs:34`) | `getDataAccounts.getAccountData` / `GetAccounts` |
+| Firebase RTDB | `Accounts/{Name}` | `{ "Name": string, "Password": string }` (PBKDF2 salted hash; legacy plaintext re-hashed on login) | `PushData.Upload` (`PushData.cs`) | `getDataAccounts.getAccountData` / `GetAccounts` |
 | Firebase RTDB | `Labs/{Name}` | empty string `""` | `PushData.Upload` (`PushData.cs:35`) | `getDataAccounts.Get` (`getDataAccounts.cs:30`) |
 | Firebase Storage | `Reports/{LabLocation}:{year}-{month}.xlsx` | workbook bytes | `UploadFile.Upload` (`UploadFile.cs:37-39`) | Admin branch of `getFiles.GET` (`getFiles.cs:34`) |
 | Firebase Storage | `Reports/{User}.xlsx` | expected workbook bytes (never written by the upload path) | — | Lab branch of `getFiles.GET` (`getFiles.cs:60`) |
@@ -91,7 +92,7 @@ Full symbol and layer inventory: [`context/01_architecture_and_modules.md`](cont
 
 - Upload filename month is **not zero-padded** (`DateTime.Today.Month`), while the admin download uses the date string's month segment (`date.Split('/')` → `arr[0]` month, `arr[2]` year, expecting `MM/DD/YYYY` from the `DatePicker`).
 - Lab download requests `Reports/{User}.xlsx`, which does not match the upload key format; fixing this path is a core extension point.
-- Passwords are stored and displayed in plaintext (`Account.cs:11-12`, `AddUser.xaml.cs:38`); the admin credential is a literal comparison in `UserEnter.xaml.cs:33`.
+- Lab passwords are stored as PBKDF2-SHA256 hashes via `PasswordHasher` (legacy plaintext records are accepted once and re-hashed); the account list shows names only. Admin credentials come from `AppConfig` (`ADMIN_USERNAME` / `ADMIN_PASSWORD`), not a code literal.
 
 Detailed traces and parsing behavior: [`context/02_flows_and_data.md`](context/02_flows_and_data.md).
 
@@ -101,7 +102,7 @@ Detailed traces and parsing behavior: [`context/02_flows_and_data.md`](context/0
 
 | Operation | Code | Inputs | Result / handling |
 | --- | --- | --- | --- |
-| RTDB `Set("Accounts/"+name, account)` + `Set("Labs/"+name, "")` | `PushData.Upload` (`PushData.cs:32-36`) | `user`, `pass` from `AddUser`; `AuthSecret` + `BasePath` literals | synchronous write; catch shows `"Check Your Internt Connection ...."` |
+| RTDB `Set("Accounts/"+name, account)` + `Set("Labs/"+name, "")` | `PushData.Upload` (`PushData.cs`) | `user`, `pass` (hashed via `PasswordHasher`) from `AddUser`; `AuthSecret` + `BasePath` from `AppConfig` | synchronous write; catch shows `"Check Your Internt Connection ...."` |
 | RTDB `Get("Labs/")` | `getDataAccounts.Get` (`getDataAccounts.cs:30-36`) | none | raw JSON body parsed by string replacement, split on `:`; catch shows connectivity message |
 | RTDB `Get("Accounts/{lab}")` | `getDataAccounts.getAccountData` / `GetAccounts` (`getDataAccounts.cs:55-56,79-80`) | lab name | deserialized `Account`; catch shows connectivity message |
 | Storage `Child("Reports").Child(...).PutAsync(stream, token)` | `UploadFile.Upload` (`UploadFile.cs:31-39`) | local file path, `LabLocation`, current year/month | `ProgressChanged` at 100% shows `"done"` once via static `state`; empty catch |
@@ -116,17 +117,17 @@ Detailed traces and parsing behavior: [`context/02_flows_and_data.md`](context/0
 
 | Window | Control / handler | Behavior |
 | --- | --- | --- |
-| `UserEnter.xaml(.cs)` | `signIn` | Validates non-empty fields; `Admin` literal branch; otherwise loops `Labs` → `getAccountData` → `MainWindow(name)` |
+| `UserEnter.xaml(.cs)` | `signIn` | Validates non-empty fields; configured admin branch via `AppConfig` + `PasswordHasher.Verify`; otherwise loops `Labs` → `getAccountData` → verifies hash → `MainWindow(name)` |
 | `MainWindow.xaml(.cs)` | constructor `MainWindow(string User)` | Collapses `CreateUserBtn`, `SendFileToMasterBtn` when `User != "Admin"` |
 | `MainWindow.xaml(.cs)` | `enterData`, `CreateUser`, `Download`, `SendFile` | Opens `addData(User)`, `AddUser`, `selectDate(User)`, `SendFileToMaster` |
 | `addData.xaml(.cs)` | `OpenFileDialog`, `PushData` | Picks `.xlsx`, calls `new UploadFile(path, User).Upload()` |
-| `AddUser.xaml(.cs)` | `Refresh`, `CreateNew` | Lists `Name + "      " + Password`; creates account via `PushData.Upload` |
-| `selectDate.xaml(.cs)` | `Button_Click` | `new getFiles("C:/").GET(User, datePicker.Text)` (not awaited; ctor arg unused) |
+| `AddUser.xaml(.cs)` | `Refresh`, `CreateNew` | Lists account names only; creates account via `PushData.Upload` (hashes password) |
+| `selectDate.xaml(.cs)` | `Button_Click` | `new getFiles().GET(User, datePicker.Text)` (not awaited) |
 | `SendFileToMaster.xaml(.cs)` | `OpenFileDialog`, `SendEmail` | Requires path/email/subject; Drive upload → link → Gmail → `"Done"`; catch shows `ex.Message` |
 
 ## 6. Core Execution Flows (summary)
 
-1. **Sign-in & role gate** — `UserEnter.signIn` (`UserEnter.xaml.cs:29-63`) checks `Admin` literal at line 33; otherwise `getDataAccounts.Get()` (`Labs/`) → `getAccountData(item)` (`Accounts/{item}`) → compares `Name`/`Password` → `MainWindow(AccountDetails.Name)`. `MainWindow` hides admin buttons for non-`Admin` (`MainWindow.xaml.cs:29-32`).
+1. **Sign-in & role gate** — `UserEnter.signIn` checks configured admin credentials (`AppConfig.TryGetAdminCredentials` + `PasswordHasher.Verify`); otherwise `getDataAccounts.Get()` (`Labs/`) → `getAccountData(item)` (`Accounts/{item}`) → verifies `Name`/hashed `Password` (re-hashing legacy plaintext on success) → `MainWindow(AccountDetails.Name)`. `MainWindow` hides admin buttons for non-`Admin` (`MainWindow.xaml.cs:29-32`).
 2. **Account provisioning** — `AddUser.Refresh` loads `Labs/` + `Accounts/*` (`AddUser.xaml.cs:29-44`); `CreateNew` calls `PushData.Upload` (`Account.cs` model) writing `Accounts/{Name}` and `Labs/{Name}` (`PushData.cs:32-36`).
 3. **Report upload** — `MainWindow.enterData` → `addData.PushData` → `new UploadFile(path, User).Upload()` → `File.Open` (outside `try`) → `FirebaseStorage.Child("Reports").Child($"{LabLocation}:{year}-{month}.xlsx").PutAsync` → `ProgressChanged` at 100% shows `"done"` (`UploadFile.cs:23-59`).
 4. **Admin batch download** — `MainWindow.Download` → `selectDate.Button_Click` → `getFiles.GET("Admin", date)`: `getDataAccounts.Get()` lists labs; for each lab `GetDownloadUrlAsync` → `WebClient.DownloadFileTaskAsync` → `Desktop\{lab}.xlsx`, success dialog, `404`/connectivity handling per lab, final `"Done"` (`getFiles.cs:20-54`).
@@ -137,22 +138,23 @@ Full call-chain diagrams: [`flows/02_auth_and_account_flow.excalidraw`](flows/02
 
 ## 7. Configuration, Testing & Extension Guide
 
-**Build prerequisites:** Windows, Visual Studio 2022 (17.2+), .NET Framework 4.8 Developer Pack, NuGet restore (`packages.config`), and local Google OAuth `installed` client files named `APIDrive.json` and `APIGmail.json` alongside the executable. Manifest signing references an untracked `BranchReportHub_TemporaryKey.pfx` (`csproj:55-65`) — provide it or disable `SignManifests`.
+**Build prerequisites:** Windows, Visual Studio 2022 (17.2+), .NET Framework 4.8 Developer Pack, NuGet restore (`packages.config`), and local Google OAuth `installed` client files named `APIDrive.json` and `APIGmail.json` alongside the executable (ignored by git). Manifest signing is disabled by default (`SignManifests=false`).
 
-**Config keys intended for future migration** (`.env.example`; not loaded today): `FIREBASE_DB_URL`, `FIREBASE_AUTH_SECRET`, `FIREBASE_STORAGE_BUCKET`, `GOOGLE_DRIVE_CREDENTIALS_PATH`, `GOOGLE_GMAIL_CREDENTIALS_PATH`, `GOOGLE_APP_NAME`, `GOOGLE_TOKEN_STORE_DIR`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `REPORT_DOWNLOAD_DIR`.
+**Configuration keys** (read by `AppConfig` from `App.config` `<appSettings>` or environment variables; documented in `.env.example`): `FIREBASE_DB_URL`, `FIREBASE_AUTH_SECRET`, `FIREBASE_STORAGE_BUCKET`, `GOOGLE_DRIVE_CREDENTIALS_PATH`, `GOOGLE_GMAIL_CREDENTIALS_PATH`, `GOOGLE_APP_NAME`, `GOOGLE_TOKEN_STORE_DIR`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `REPORT_DOWNLOAD_DIR`.
 
 **Testing:** no test project, no CI workflow, and no test runner configuration exist. Manual verification via the WPF UI; deterministic walkthroughs are modeled in `showcase/demo.html` and `showcase/FlowSimulator.tsx`.
 
-**Safe extension points (future code PRs, not part of this documentary pass):**
+**Resolved security remediation (see `docs/PRE_PUBLISH_AUDIT.md` for history):**
 
-- Replace inline credentials/URLs with configuration and remove committed OAuth JSONs (see `docs/PRE_PUBLISH_AUDIT.md`).
-- Hash lab passwords (`Account`), switch sign-in password field to `PasswordBox`, migrate admin auth to the same store.
+- Inline credentials/URLs replaced with `AppConfig`; committed OAuth JSONs removed and ignored.
+- Lab passwords hashed with `PasswordHasher`; account list shows names only; admin auth moved to configuration.
+- Remaining owner action (UI chat): switch password fields to `PasswordBox` and wire `DispatcherUnhandledException` — see `Plans/Logic/2026-12-27_15_53_UI_PROMPT_PLAN.md`.
 - Align lab download key with upload key (`Reports/{Lab}:{year}-{month}.xlsx`) and fix the missing `\` in the non-admin save path; zero-pad month.
 - `await` `getFiles.GET` from `selectDate`, use cancellation and `using` for streams/`WebClient`, remove empty catches and latency-prone N+1 FireSharp client creation.
-- Fix `Firebase RTDB` JSON parsing (deserialize to a dictionary instead of string replacement), fix MIME type to `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`, remove unused `ListFiles` call and `"C:/"` argument.
+- Fix `Firebase RTDB` JSON parsing (deserialize to a dictionary instead of string replacement), fix MIME type to `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`, remove unused `ListFiles` call.
 - Wire `DispatcherUnhandledException`, fix invalid `Grid.Row="3"` placements.
 
-**Known security exposure (pre-publish blocker):** three committed OAuth client JSON files, hardcoded Firebase secret (4 occurrences), hardcoded admin password, plaintext lab passwords. Full details and manual remediation: [`PRE_PUBLISH_AUDIT.md`](PRE_PUBLISH_AUDIT.md).
+**Security remediation status:** code-side fixes are applied in the working tree (config loader, removed/ignored OAuth JSONs, hashed passwords, config-backed admin, signing metadata removed). Owner actions still pending: rotate leaked Google/Firebase/admin secrets, scrub git history (`git filter-repo`), force-push. Full details: [`PRE_PUBLISH_AUDIT.md`](PRE_PUBLISH_AUDIT.md).
 
 ## 8. Documentation Index
 

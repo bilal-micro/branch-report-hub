@@ -11,10 +11,8 @@ namespace BranchReportHub.Download
 {
     internal class getFiles
     {
-        private string pathOfNewFiles;
-        public getFiles(string pathOfNewFiles)
+        public getFiles()
         {
-            this.pathOfNewFiles=pathOfNewFiles;
         }
 
         public async Task GET(string User,string date)
@@ -30,7 +28,7 @@ namespace BranchReportHub.Download
                     try
                     {
 
-                        FirebaseStorage storage = new FirebaseStorage("example-firebase-project.appspot.com");
+                        FirebaseStorage storage = new FirebaseStorage(AppConfig.FirebaseStorageBucket);
                         var starsRef = storage.Child($"Reports/{LabItem.Trim()}:{arr[2]}-{arr[0]}.xlsx");
                         string link = await starsRef.GetDownloadUrlAsync();
                         WebClient webClient = new WebClient();
@@ -56,7 +54,7 @@ namespace BranchReportHub.Download
             {
                 try
                 {
-                    FirebaseStorage storage = new FirebaseStorage("example-firebase-project.appspot.com");
+                    FirebaseStorage storage = new FirebaseStorage(AppConfig.FirebaseStorageBucket);
                     var starsRef = storage.Child($"Reports/{User}.xlsx");
                     string link = await starsRef.GetDownloadUrlAsync();
                     WebClient webClient = new WebClient();

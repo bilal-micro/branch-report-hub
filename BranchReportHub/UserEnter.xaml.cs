@@ -13,6 +13,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using BranchReportHub.Download;
 using BranchReportHub.pushData;
+using BranchReportHub.Security;
 
 namespace BranchReportHub
 {
@@ -28,37 +29,46 @@ namespace BranchReportHub
 
         private void signIn(object sender, RoutedEventArgs e)
         {
-            if (User.Text.Trim() != "" && Pass.Text.Trim() != "")
-            {
-                if (User.Text.Trim() == "Admin" && Pass.Text.Trim() == "***REMOVED***")
-                {
-                    MainWindow mainWindow = new MainWindow("Admin");
-                    mainWindow.Show();
-                    this.Close();
-                }
-                else
-                {
-                    Account AccountDetails;
-                    getDataAccounts getDataAccounts = new getDataAccounts();
-                    List<string> LabsName = getDataAccounts.Get();
-                    foreach(string item in LabsName)
-                    {
-                        if(item.Trim() == User.Text.Trim())
-                        {
-                            AccountDetails = getDataAccounts.getAccountData(item);
-                            if(AccountDetails.Name == User.Text.Trim() && AccountDetails.Password == Pass.Text.Trim())
-                            {
-                                MainWindow mainWindow = new MainWindow(AccountDetails.Name);
-                                mainWindow.Show();
-                                this.Close();
-                            }
-                        }
-                    }
-                }
-            }
-            else
+            string username = User.Text.Trim();
+            string password = Pass.Text.Trim();
+            if (username == "" || password == "")
             {
                 MessageBox.Show("Enter Account Details ");
+                return;
+            }
+
+            string adminUsername;
+            string adminPassword;
+            if (AppConfig.TryGetAdminCredentials(out adminUsername, out adminPassword) &&
+                username == adminUsername && PasswordHasher.Verify(password, adminPassword))
+            {
+                MainWindow mainWindow = new MainWindow("Admin");
+                mainWindow.Show();
+                this.Close();
+                return;
+            }
+
+            getDataAccounts getDataAccounts = new getDataAccounts();
+            List<string> LabsName = getDataAccounts.Get();
+            foreach (string item in LabsName)
+            {
+                if (item.Trim() == username)
+                {
+                    Account accountDetails = getDataAccounts.getAccountData(item);
+                    if (accountDetails != null &&
+                        accountDetails.Name == username &&
+                        PasswordHasher.Verify(password, accountDetails.Password))
+                    {
+                        if (PasswordHasher.NeedsRehash(accountDetails.Password))
+                        {
+                            new PushData(accountDetails.Name, password).Upload();
+                        }
+                        MainWindow mainWindow = new MainWindow(accountDetails.Name);
+                        mainWindow.Show();
+                        this.Close();
+                        return;
+                    }
+                }
             }
         }
     }

@@ -29,7 +29,7 @@ namespace BranchReportHub.pushData
             try
             {
                 var task = new FirebaseStorage(
-                    "example-firebase-project.appspot.com",
+                    AppConfig.FirebaseStorageBucket,
                     new FirebaseStorageOptions
                     {
                         ThrowOnCancel = true

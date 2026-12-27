@@ -12,7 +12,7 @@ namespace BranchReportHub.GoogleApi
     internal class SendEmail
     {
         string[] Scopes = { GmailService.Scope.GmailSend };
-        string ApplicationName = "BranchReportHub";
+        string ApplicationName = AppConfig.GoogleAppName;
         string Email;
         string Subject;
         string FileLink;
@@ -26,10 +26,9 @@ namespace BranchReportHub.GoogleApi
         {
             UserCredential credential;
             //read your credentials file
-            using (FileStream stream = new FileStream(@"./APIGmail.json", FileMode.Open, FileAccess.Read))
+            using (FileStream stream = new FileStream(AppConfig.GoogleGmailCredentialsPath, FileMode.Open, FileAccess.Read))
             {
-                string path = Environment.GetFolderPath(Environment.SpecialFolder.Personal);
-                path = Path.Combine(path, ".credentials/gmail-dotnet-quickstart.json");
+                string path = AppConfig.GetTokenStorePath("gmail-dotnet-quickstart.json");
                 credential = GoogleWebAuthorizationBroker.AuthorizeAsync(GoogleClientSecrets.Load(stream).Secrets, Scopes, "user", CancellationToken.None, new FileDataStore(path, true)).Result;
             }
 

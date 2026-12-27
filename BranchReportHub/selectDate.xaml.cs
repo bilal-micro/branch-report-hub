@@ -28,7 +28,7 @@ namespace BranchReportHub
 
         private void Button_Click(object sender, RoutedEventArgs e)
         {
-            BranchReportHub.Download.getFiles getFiles = new Download.getFiles("C:/");
+            BranchReportHub.Download.getFiles getFiles = new Download.getFiles();
             getFiles.GET(User, datePicker.Text);
         }
     }

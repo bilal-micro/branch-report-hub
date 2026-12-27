@@ -14,7 +14,7 @@ namespace BranchReportHub.GoogleApi
     class UploadFileDrive
     {
         string[] Scopes = { DriveService.Scope.Drive };
-        string ApplicationName = "BranchReportHub";
+        string ApplicationName = AppConfig.GoogleAppName;
         string path;
         string Email;
         public UploadFileDrive(string path, string email)
@@ -96,11 +96,9 @@ namespace BranchReportHub.GoogleApi
         {
             UserCredential credential;
 
-            using (var stream = new FileStream(@"./APIDrive.json", FileMode.Open, FileAccess.Read))
+            using (var stream = new FileStream(AppConfig.GoogleDriveCredentialsPath, FileMode.Open, FileAccess.Read))
             {
-                string credPath = System.Environment.GetFolderPath(System.Environment.SpecialFolder.Personal);
-
-                credPath = Path.Combine(credPath, ".credentials/drive-dotnet-quickstart.json");
+                string credPath = AppConfig.GetTokenStorePath("drive-dotnet-quickstart.json");
 
                 credential = GoogleWebAuthorizationBroker.AuthorizeAsync(
                     GoogleClientSecrets.Load(stream).Secrets,

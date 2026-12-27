@@ -2,6 +2,8 @@
 
 > **Historical note:** This snapshot was originally taken when the project was named `WaterCompanySharedFolder` (repository `File-Sharing`). Paths and identifiers below have been updated to `BranchReportHub` (`branch-report-hub`); the namespace/branding findings in M2 were corrected during the rename.
 >
+> **Remediation status (2026-12-27, working tree):** Code-side fixes applied — secrets moved to `AppConfig`/`App.config`, OAuth JSONs removed and ignored, lab passwords hashed, admin auth configured, signing metadata/`Image1.png` removed, `LICENSE` added. **Still required by owner:** rotate leaked Google/Firebase/admin secrets, scrub git history (`git filter-repo`), and force-push. XAML `PasswordBox`/handler wiring tracked in `Plans/Logic/2026-12-27_15_53_UI_PROMPT_PLAN.md`.
+>
 > **Read-only audit performed on 2026-12-27** against `main` @ `1f6b653dd06071f72bda993d6f0d8dc06994cdfd`.
 > **No application source, config, or credential file was modified.** Every finding below was verified directly in the tracked files.
 > **All secret values are redacted in this document.** Line references are provided so the owner can locate and rotate them.

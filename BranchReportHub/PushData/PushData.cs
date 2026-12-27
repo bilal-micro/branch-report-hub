@@ -4,6 +4,7 @@ using FireSharp.Interfaces;
 using System.Windows;
 using System.Data;
 using System.Collections.Generic;
+using BranchReportHub.Security;
 
 namespace BranchReportHub.pushData
 {
@@ -20,16 +21,16 @@ namespace BranchReportHub.pushData
 
         public void Upload()
         {
-            string AuthToken = "***REMOVED***";
-            string BaaePath = "https://example-firebase-project.firebaseio.com/";
+            string authSecret = AppConfig.FirebaseAuthSecret;
+            string basePath = AppConfig.FirebaseBasePath;
             try
             {
                 IFirebaseConfig fcon = new FirebaseConfig()
                 {
-                    AuthSecret = AuthToken,
-                    BasePath = BaaePath
+                    AuthSecret = authSecret,
+                    BasePath = basePath
                 };
-                Account account = new Account(user, pass);
+                Account account = new Account(user, PasswordHasher.Hash(pass));
                 IFirebaseClient client = new FireSharp.FirebaseClient(fcon);
                 client.Set("Accounts/"+account.Name, account);
                 client.Set("Labs/"+account.Name,"");

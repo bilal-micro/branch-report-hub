@@ -35,7 +35,7 @@ namespace BranchReportHub
                 List<string> accountsString = new List<string>();
                 foreach (Account account in accounts)
                 {
-                    accountsString.Add(account.Name + "      " + account.Password);
+                    accountsString.Add(account.Name);
                 }
                 ListAccounts.ItemsSource = accountsString;
             }
